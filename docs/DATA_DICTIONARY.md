@@ -168,3 +168,36 @@ of daily price returns within a month) by calendar month. Columns: `months`,
 `median`, `mean`, `p90`, `ratio_vs_rest` (typical volatility relative to other
 months, from mean log volatility), and `welch_p`, `welch_p_adjusted` on log
 volatility.
+
+
+## Derived results: M5 macro analysis
+
+Written by `scripts/run_m5_analysis.py` to `data/results/m5/` (Parquet and
+CSV). Unless a column says otherwise:
+- group means are 12 × the average simple monthly return, and volatilities
+  are √12 × the monthly standard deviation (decimals);
+- forward returns in `predictive` and `vix_bands` are excess log returns over
+  the T-bill;
+- "real" means after CPI inflation, and "excess" means over the T-bill;
+- `*_p_adjusted` is Benjamini-Hochberg within the table;
+- group tests are HAC dummy regressions against all other months.
+
+| Table | One row per | Contents |
+|-------|-------------|----------|
+| `annual_panel` | calendar year | `total_return`, `real_return`, `inflation` (Dec/Dec CPI), `gdp_growth`, `ip_growth`, year-on-year changes in unemployment, T-bill, fed funds and 10-year yield (percentage points), `recession_months` |
+| `annual_correlations` | driver and timing | `first_year`, `years`, Pearson and Spearman correlations with real returns and their p-values, and Pearson with nominal returns |
+| `inflation_bands` | inflation band | `years`, `mean_total`, `mean_real`, `median_real`, `share_real_negative`, `worst_real` (annual decimals) |
+| `regime_thresholds` | growth measure | full-sample median inflation and growth (%) that split the regimes |
+| `regime_labels` | month | regime under the GDP and the IP definition (missing before each series starts) |
+| `regimes_gdp`, `regimes_ip` | regime | `months`, `share_of_time`, `annual_mean_nominal`, `annual_mean_real` and its HAC `annual_mean_real_se`, `real_difference_vs_rest` with raw and adjusted p, `real_hit_rate`, `annual_volatility`, `median_realized_volatility` (from daily returns) |
+| `regimes_realtime` | regime | next month's real return under expanding-median labels from published data; same group columns as `rate_direction` |
+| `recessions` | NBER recession | `start`, `end`, `months`, `return_during` and `real_return_during` (total, not annualised), `market_peak`, `peak_months_before_start`, `market_low`, `low_months_from_end` (negative: before the end), `decline_to_low` |
+| `recession_months` | state (recession, expansion) | group statistics of monthly real returns, plus `median_realized_volatility` |
+| `recession_paths` | month from the month before each recession starts (−12 to +24) | total-return index (nominal) relative to that month, one column per recession |
+| `rate_direction` | fed funds direction over the past year | next month's real return by rising, roughly flat (within ±0.5 points) or falling rates |
+| `yield_curve_inversions` | inversion spell (10-year below 3-month) | `first_month`, `months_inverted`, `next_recession` within 24 months, `months_to_recession`, `real_return_next_12m` |
+| `stock_bond_decades` | decade | correlation of the monthly stock total return with the month's change in the 10-year yield (Pearson, Spearman, p-values). Negative means stocks and bond prices moved together |
+| `stock_bond_rolling` | month | the same correlation over the past 60 months |
+| `vix_forecast` | (one row) | month-end VIX against next month's realised volatility: means, `share_vix_above_realized`, `correlation`, `slope`, `slope_p`, `r_squared` |
+| `vix_bands` | VIX band | `months`, `mean_realized_next_month`, `mean_excess_next_12m`, `share_excess_next_12m_positive` |
+| `predictive` | predictor × horizon (1, 12 months) | `first_month`, `observations`, in-sample `slope` with HAC `slope_p`, `r_squared`, `slope_p_nonoverlapping` (12-month only), `oos_first_month`, `oos_r2` (Campbell-Thompson), `clark_west_p` and `clark_west_p_adjusted` (across all rows) |

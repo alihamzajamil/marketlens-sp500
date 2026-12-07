@@ -1,8 +1,7 @@
 """Static report figures (Matplotlib).
 
-These are the figures for the written findings. Interactive versions for the
-dashboard come in M8; drawing every chart twice now would only create two
-copies to keep in sync.
+These are the figures for the written findings. Interactive versions of the
+ones that benefit from hover live in ``viz.interactive`` (D21).
 
 Colour roles follow the project palette (validated for colour-vision
 deficiency): blue / orange / aqua for the three return series, blue / red for
@@ -574,6 +573,265 @@ def volatility_by_month(table: pd.DataFrame, title: str, note: str) -> Figure:
     axes.set_ylim(0, None)
     axes.legend(loc="lower left", fontsize=8)
     axes.grid(axis="x", visible=False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def regime_timeline(
+    levels: pd.Series,
+    spells: dict[str, pd.DataFrame],
+    recessions: pd.DataFrame,
+    title: str,
+    note: str,
+) -> Figure:
+    """Real total-return index with recessions shaded, above one lane per regime.
+
+    ``spells`` maps each regime, in lane order, to its runs of months and
+    ``recessions`` lists recession runs; both have ``start`` and ``end``.
+    """
+    figure, (top, lanes) = plt.subplots(
+        2, 1, figsize=(8.0, 5.0), sharex=True, gridspec_kw={"height_ratios": [3, 1.3]}
+    )
+    for start, end in zip(recessions["start"], recessions["end"], strict=True):
+        top.axvspan(start, end, color=GRID, linewidth=0)
+    top.plot(levels.index, levels, color=SERIES_COLORS["real"], linewidth=LINE_WIDTH)
+    top.set_yscale("log")
+    top.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    top.set_ylabel("Real total-return index (log)")
+    top.annotate(
+        "Grey: NBER recessions",
+        xy=(0.01, 0.97),
+        xycoords="axes fraction",
+        va="top",
+        fontsize=7.5,
+        color=TEXT_MUTED,
+    )
+    order = list(spells)
+    for lane, name in enumerate(order):
+        for start, end in zip(spells[name]["start"], spells[name]["end"], strict=True):
+            lanes.axvspan(
+                start,
+                end + pd.offsets.MonthEnd(1),
+                ymin=1 - (lane + 0.85) / len(order),
+                ymax=1 - (lane + 0.15) / len(order),
+                color=SERIES_COLORS["total"],
+                linewidth=0,
+            )
+    lanes.set_ylim(0, len(order))
+    lanes.set_yticks([len(order) - lane - 0.5 for lane in range(len(order))], order)
+    lanes.tick_params(axis="y", length=0, labelsize=7.5)
+    lanes.grid(False)
+    top.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def group_comparison(
+    tables: dict[str, pd.DataFrame], order: list[str], title: str, note: str
+) -> Figure:
+    """Annualised real return (with a 90% interval) and volatility per group, side by side.
+
+    ``tables`` maps a definition label to a table with ``annual_mean_real``,
+    ``annual_mean_real_se`` and ``annual_volatility``; the first definition
+    is drawn with filled markers, the second hollow.
+    """
+    figure, (left, right) = plt.subplots(1, 2, figsize=(8.0, 3.4), sharey=True)
+    y = np.arange(len(order))[::-1]
+    offsets = [0.12, -0.12]
+    for (label, table), offset, filled in zip(tables.items(), offsets, [True, False], strict=False):
+        table = table.reindex(order)
+        face = SERIES_COLORS["total"] if filled else "white"
+        mean, se = table["annual_mean_real"], table["annual_mean_real_se"]
+        left.errorbar(
+            mean,
+            y + offset,
+            xerr=1.645 * se,
+            fmt="o",
+            markersize=5,
+            color=SERIES_COLORS["total"],
+            markerfacecolor=face,
+            elinewidth=1.2,
+            label=label,
+        )
+        right.plot(
+            table["annual_volatility"],
+            y + offset,
+            "o",
+            markersize=5,
+            color=SERIES_COLORS["total"],
+            markerfacecolor=face,
+        )
+    left.axvline(0, color=TEXT_MUTED, linewidth=0.8)
+    left.set_yticks(y, order)
+    left.set_title("Real return, annualised", fontsize=9, loc="left")
+    right.set_title("Volatility, annualised", fontsize=9, loc="left")
+    for axes in (left, right):
+        axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        axes.grid(axis="y", visible=False)
+    right.set_xlim(0, None)
+    left.legend(loc="lower left", bbox_to_anchor=(0.0, 1.08), ncol=2, fontsize=8)
+    figure.suptitle(title, x=0.01, ha="left", fontsize=11, fontweight="bold", color=TEXT, y=1.08)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def scatter_grid(
+    panel: pd.DataFrame, y: str, columns: dict[str, str], title: str, note: str
+) -> Figure:
+    """One small scatter per driver against ``y``, with the least-squares line and r."""
+    figure, grid = plt.subplots(2, 2, figsize=(8.0, 6.0), sharey=True)
+    for axes, (column, label) in zip(grid.flat, columns.items(), strict=True):
+        pair = panel[[column, y]].dropna()
+        axes.scatter(
+            pair[column], pair[y], s=14, color=SERIES_COLORS["total"], alpha=0.7, linewidth=0
+        )
+        slope, intercept = np.polyfit(pair[column], pair[y], 1)
+        line = np.linspace(pair[column].min(), pair[column].max(), 50)
+        axes.plot(line, intercept + slope * line, color=TEXT, linewidth=1.2)
+        r = pair[column].corr(pair[y])
+        axes.annotate(
+            f"r = {r:+.2f}, {len(pair)} years",
+            xy=(0.03, 0.97),
+            xycoords="axes fraction",
+            va="top",
+            fontsize=8,
+            color=TEXT,
+            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": "none"},
+            zorder=4,
+        )
+        axes.axhline(0, color=TEXT_MUTED, linewidth=0.6, linestyle=":")
+        axes.set_xlabel(label)
+        axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    for axes in grid[:, 0]:
+        axes.set_ylabel("Real total return that year")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=11, fontweight="bold", color=TEXT)
+    figure.tight_layout()
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def event_paths(paths: pd.DataFrame, highlight: list[str], title: str, note: str) -> Figure:
+    """Every event's path in light grey, a few named ones darker, and the median in colour."""
+    figure, axes = _new(height=3.8)
+    change = paths - 1
+    for name in change.columns:
+        named = name in highlight
+        axes.plot(
+            change.index,
+            change[name],
+            color=TEXT_MUTED if named else GRID,
+            linewidth=1.0 if named else 0.9,
+            zorder=2 if named else 1,
+        )
+        if named:
+            last = change[name].dropna()
+            axes.annotate(
+                name[:4],
+                xy=(last.index[-1], last.iloc[-1]),
+                xytext=(4, 0),
+                textcoords="offset points",
+                va="center",
+                fontsize=7.5,
+                color=TEXT_MUTED,
+            )
+    median = change.median(axis=1)
+    axes.plot(median.index, median, color=SERIES_COLORS["total"], linewidth=2.2, zorder=3)
+    axes.annotate(
+        "median",
+        xy=(median.index[-1], median.iloc[-1]),
+        xytext=(4, 0),
+        textcoords="offset points",
+        va="center",
+        fontsize=8,
+        color=TEXT,
+    )
+    axes.axvline(0, color=TEXT_MUTED, linewidth=0.8)
+    axes.axhline(0, color=TEXT_MUTED, linewidth=0.6, linestyle=":")
+    axes.set_xlabel("Months from the start of the recession")
+    axes.set_ylabel("Change since the month before")
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.xaxis.set_major_locator(MultipleLocator(6))
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def correlation_line(series: pd.Series, title: str, note: str) -> Figure:
+    figure, axes = _new(height=3.4)
+    axes.plot(series.index, series, color=SERIES_COLORS["total"], linewidth=LINE_WIDTH)
+    axes.axhline(0, color=TEXT_MUTED, linewidth=0.8)
+    axes.set_ylim(-1, 1)
+    axes.set_ylabel("Correlation")
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def vix_vs_realized(frame: pd.DataFrame, title: str, note: str) -> Figure:
+    """Month-end VIX against the next month's realised volatility, with the line of equality."""
+    figure, axes = _new(width=5.6, height=4.6)
+    pair = frame[["vix", "realized_next_month"]].dropna()
+    axes.scatter(
+        pair["vix"],
+        pair["realized_next_month"],
+        s=12,
+        color=SERIES_COLORS["total"],
+        alpha=0.6,
+        linewidth=0,
+    )
+    top = float(max(pair.max())) * 1.05
+    axes.plot([0, top], [0, top], color=TEXT_MUTED, linewidth=1.0)
+    axes.annotate(
+        "next month as volatile as VIX implied",
+        xy=(top * 0.95, top * 0.95),
+        xytext=(-4, 6),
+        textcoords="offset points",
+        rotation=45,
+        rotation_mode="anchor",
+        ha="right",
+        fontsize=7.5,
+        color=TEXT_MUTED,
+    )
+    axes.set_xlim(0, top)
+    axes.set_ylim(0, top)
+    axes.set_aspect("equal")
+    axes.set_xlabel("VIX at month-end")
+    axes.set_ylabel("Realised volatility next month (%)")
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def oos_r2_dots(table: pd.DataFrame, title: str, note: str) -> Figure:
+    """Out-of-sample R-squared per predictor: filled for one month ahead, hollow for twelve."""
+    figure, axes = _new(height=3.8)
+    predictors = list(dict.fromkeys(table["predictor"]))
+    y = np.arange(len(predictors))[::-1]
+    for horizon, filled, offset in ((1, True, 0.12), (12, False, -0.12)):
+        rows = table[table["horizon_months"] == horizon].set_index("predictor").reindex(predictors)
+        axes.plot(
+            rows["oos_r2"],
+            y + offset,
+            "o",
+            markersize=5.5,
+            color=SERIES_COLORS["total"],
+            markerfacecolor=SERIES_COLORS["total"] if filled else "white",
+            label=f"{horizon} month{'s' if horizon > 1 else ''} ahead",
+        )
+    axes.axvline(0, color=TEXT_MUTED, linewidth=0.9)
+    axes.set_xlabel("Out-of-sample R-squared (right of zero: beat the historical average)")
+    axes.set_yticks(y, predictors)
+    axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.grid(axis="y", visible=False)
+    axes.legend(loc="lower left", fontsize=8)
     axes.set_title(title)
     _note(figure, note)
     return figure

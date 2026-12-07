@@ -12,6 +12,7 @@ import pytest
 
 from marketlens.analytics.calendar_effects import families
 from marketlens.analytics.drawdowns import underwater_episodes
+from marketlens.analytics.macro_effects import recession_table
 from marketlens.config import Paths
 from marketlens.data import ProcessedData
 from marketlens.ingest.snapshot import list_complete_snapshots
@@ -116,6 +117,7 @@ def calendar_families(processed):
         daily=processed["market_daily"],
         monthly=processed["market_monthly"],
         macro=processed["macro_monthly"],
+        macro_available=processed["macro_monthly_available"],
         build={},
     )
     return families(data)
@@ -137,3 +139,19 @@ def test_calendar_samples_start_and_end_where_documented(calendar_families):
     years = pd.DatetimeIndex(cycle.returns.index).year
     assert (years[0], years[-1], len(years)) == (1928, 2025, 98)
     assert cycle.buckets[0] == "election"  # Hoover, November 1928
+
+
+def test_recessions_since_1928_match_nber(processed):
+    data = ProcessedData(
+        daily=processed["market_daily"],
+        monthly=processed["market_monthly"],
+        macro=processed["macro_monthly"],
+        macro_available=processed["macro_monthly_available"],
+        build={},
+    )
+    table = recession_table(data)
+    # NBER peaks Aug 1929 ... Feb 2020; USREC flags start the month after each peak.
+    assert len(table) == 15
+    assert f"{table['start'].iloc[0]:%Y-%m}" == "1929-09"
+    assert [f"{d:%Y-%m}" for d in table["start"].iloc[-2:]] == ["2008-01", "2020-03"]
+    assert f"{table['end'].iloc[-2]:%Y-%m}" == "2009-06"

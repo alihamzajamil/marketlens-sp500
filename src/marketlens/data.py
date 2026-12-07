@@ -15,7 +15,8 @@ from marketlens.config import Paths
 class ProcessedData:
     daily: pd.DataFrame
     monthly: pd.DataFrame
-    macro: pd.DataFrame
+    macro: pd.DataFrame  # dated by the period each value describes
+    macro_available: pd.DataFrame  # dated by when each value was published
     build: dict[str, Any]
 
 
@@ -30,5 +31,6 @@ def load_processed(paths: Paths | None = None) -> ProcessedData:
         daily=pd.read_parquet(paths.processed / "market_daily.parquet"),
         monthly=pd.read_parquet(paths.processed / "market_monthly.parquet"),
         macro=pd.read_parquet(paths.processed / "macro_monthly.parquet"),
+        macro_available=pd.read_parquet(paths.processed / "macro_monthly_available.parquet"),
         build=json.loads(build_file.read_text()),
     )

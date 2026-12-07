@@ -86,14 +86,14 @@ marketlens/
 │   ├── processed/            aligned analysis panels
 │   └── results/              precomputed model/backtest outputs for the app
 ├── docs/                     architecture, inventory, methodology, decisions
-├── notebooks/                one per research milestone, narrative only (02_ to 04_)
+├── notebooks/                one per research milestone, narrative only (02_ to 05_)
 ├── reports/
 │   ├── figures/
 │   └── findings/             written research findings per milestone
-├── scripts/                  thin CLIs: build_data (M1), run_m2/m3/m4_analysis; later runners
+├── scripts/                  thin CLIs: build_data (M1), run_m2 to run_m5_analysis; later runners
 ├── src/marketlens/
 │   ├── config.py             loads sources.toml, resolves paths
-│   ├── data.py               loads the processed tables for analysis
+│   ├── data.py               loads the processed tables (both macro alignments) for analysis
 │   ├── markdown.py           table rendering for generated reports
 │   ├── pipeline.py           snapshot -> interim -> processed -> report
 │   ├── ingest/               snapshot.py (immutable storage), download.py (all sources)
@@ -101,7 +101,7 @@ marketlens/
 │   ├── quality/              checks (generic), validation (suite), report
 │   ├── analytics/            returns, risk, rolling, inference, performance (M2); drawdowns,
 │   │                         events, crashes (M3); seasonality, calendar_effects (M4);
-│   │                         later macro
+│   │                         macro, macro_effects (M5)
 │   ├── models/               features, labels, walk-forward, baselines, evaluation
 │   ├── backtest/             engine, strategies, cost model
 │   └── viz/                  static.py (Matplotlib report figures), interactive.py (Plotly HTML)

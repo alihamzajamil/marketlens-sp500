@@ -194,6 +194,44 @@ deliberately high.
   story exists in the literature it may be cited, but not claimed from our
   regressions.
 
+**As implemented in M5** (D24).
+- Two macro tables: `macro_monthly` dated by the period a value describes
+  (contemporaneous work) and `macro_monthly_available` dated by publication
+  (CPI and unemployment one month later, GDP two, rates and yields at once).
+  Predictive work uses only the second.
+- Returns are excess log returns over the 3-month T-bill. The risk-free rate
+  for a month is the previous month-end's TB3MS / 1200. The forward return
+  for horizon *h* is stored at its decision date *t*.
+- In-sample slopes use Newey-West errors with max(2, ceil(1.5h)) lags. For
+  12-month horizons a non-overlapping (every 12th month) regression is
+  reported as a check.
+- Out of sample:
+  - an expanding window, at least 240 months before the first forecast;
+  - a forecast at *t* trains only on returns already complete at *t*
+    (start ≤ *t* − *h*);
+  - Campbell-Thompson R² against the training mean, and the Clark-West
+    one-sided p;
+  - BH adjustment across all 18 predictor × horizon rows.
+- Regimes:
+  - GDP growth (1948+) is the primary growth measure; industrial production
+    (1928+) is secondary. Quarterly GDP is given to each month of its
+    quarter.
+  - Description uses full-sample median thresholds, labelled as hindsight.
+  - A real-time version uses expanding medians (at least 120 months) of
+    published values, and labels at *t* are compared with the return in
+    *t*+1.
+  - Group means are tested against all other months with a HAC dummy
+    regression (12 lags). BH adjustment is applied within each table.
+- Annual analysis: calendar-year real and nominal total returns against the
+  same, previous and next year's macro change, with Pearson and Spearman
+  correlations.
+- Recessions are NBER months, used only descriptively. For each recession:
+  - the market peak is the high in the 24 months before it starts;
+  - the low is searched from the month before the start to 12 months after
+    the end.
+- Code: `analytics/macro.py` (statistics), `analytics/macro_effects.py`
+  (tables).
+
 ## 6. Machine learning (M6)
 
 **Tasks** (subject to your choice at M6): sign of next-month return;

@@ -5,7 +5,7 @@ drawdowns and recoveries, calendar effects, macroeconomic context, predictive
 modelling and strategy backtests. The aim is evidence that holds up to
 scrutiny, not a dashboard of every available metric.
 
-**Status:** Milestones 0–3 approved. Milestone 4 (seasonality) complete, awaiting approval.
+**Status:** Milestones 0–4 approved. Milestone 5 (macroeconomic analysis) complete, awaiting approval.
 
 ## Documents
 
@@ -73,6 +73,21 @@ significance test run), static heatmaps and charts in
 and the result tables to `data/results/m4/`. The findings are in
 [`reports/findings/M4_seasonality.md`](reports/findings/M4_seasonality.md),
 and the robustness checks are in `notebooks/04_seasonality.ipynb`.
+
+## Macroeconomic analysis (M5)
+
+```bash
+uv run python scripts/run_m5_analysis.py
+```
+
+This writes `reports/findings/m5_tables.md`, static figures in
+`reports/figures/m5_*.png`, interactive HTML in `reports/figures/interactive/`
+(regime timeline, macro scatter explorer, paths through recessions) and the
+result tables to `data/results/m5/`. The findings are in
+[`reports/findings/M5_macro.md`](reports/findings/M5_macro.md), and the
+robustness checks (sub-periods, training windows, alternative growth measure)
+are in `notebooks/05_macro.ipynb`. Every relationship reported there is an
+association; none of it establishes cause.
 
 ## Disclaimer
 

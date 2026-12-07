@@ -255,7 +255,7 @@ between them, and so their clustering. A naive t-test for 5% declines at 3
 years gives p = 0.02; the shifted test gives p = 0.12.
 
 ### D23. Seasonality samples, test register and power reporting
-**Status:** Proposed with M4
+**Status:** Accepted with M4
 
 - **Total returns, not real.** CPI-U is not seasonally adjusted, so
   deflating monthly returns by it would mix consumer prices' seasonal
@@ -271,3 +271,31 @@ years gives p = 0.02; the shifted test gives p = 0.12.
   family the second bucket's mean test mirrors the first and is listed once.
 - **Every family reports its minimum detectable difference** (80% power, 5%
   level) so that "not significant" is read as "unknown" where power is low.
+
+
+### D24. Macro analysis: timing, regimes and out-of-sample testing
+**Status:** Proposed with M5
+
+- **Two alignments.** Contemporaneous questions use macro values dated by the
+  period they describe; predictive questions use values dated by when they
+  were published. Mixing the two is the most common way macro studies borrow
+  from the future.
+- **GDP is the primary growth measure for regimes; industrial production is
+  secondary.** GDP is the better measure of the whole economy but starts in
+  1947. IP reaches back to 1928 and covers the 1930s, but it describes
+  manufacturing, a shrinking share of output. Both are reported.
+- **Thresholds.** Descriptive regimes split at the full-sample median, which
+  uses hindsight and is labelled as such. The real-time version uses an
+  expanding median of published data (at least 120 months). The two
+  versions agree on 69% of months.
+- **Inference.** Overlapping returns get Newey-West errors with 1.5 × horizon
+  lags. Regime and rate-direction comparisons use a HAC dummy regression,
+  because regimes last for years. BH adjustment is applied within each
+  table.
+- **Out-of-sample tests.** Expanding window with at least 240 training
+  months. Training uses only returns complete at the forecast date. Results
+  are measured by Campbell-Thompson R² and Clark-West p-values, BH-adjusted
+  across all 18 predictor and horizon rows. In-sample significance alone is
+  not reported as predictability.
+- **NBER recessions are descriptive only.** Recession dates are announced
+  months or years after the fact, so they never enter a predictor.

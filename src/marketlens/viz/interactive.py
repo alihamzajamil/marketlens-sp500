@@ -354,3 +354,114 @@ def save_html(figure: go.Figure, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.write_html(path, include_plotlyjs="cdn", full_html=True)
     return path
+
+
+def regime_explorer(
+    levels: pd.Series, labels: pd.Series, recessions: pd.DataFrame, title: str
+) -> go.Figure:
+    """Real total-return index (log) with recessions shaded; hover shows the regime."""
+    regime = labels.reindex(levels.index).fillna("not classified")
+    figure = go.Figure(
+        go.Scatter(
+            x=levels.index,
+            y=levels,
+            mode="lines",
+            line={"color": SERIES_COLORS["real"], "width": 1.6},
+            customdata=regime,
+            hovertemplate="%{x|%b %Y}<br>index %{y:,.0f}<br>%{customdata}<extra></extra>",
+            name=SERIES_LABELS["real"],
+        )
+    )
+    for first, last in zip(recessions["start"], recessions["end"], strict=True):
+        figure.add_vrect(
+            x0=first, x1=last, fillcolor=GRID, opacity=0.8, line_width=0, layer="below"
+        )
+    figure.update_yaxes(type="log", dtick=1, title_text="Real total-return index (log)")
+    figure.update_layout(height=480, showlegend=False)
+    return _style(figure, title)
+
+
+def scatter_explorer(panel: pd.DataFrame, y: str, columns: dict[str, str], title: str) -> go.Figure:
+    """Calendar-year return against one economic measure at a time; buttons switch measure."""
+    figure = go.Figure()
+    names = list(columns)
+    for column in names:
+        pair = panel[[column, y]].dropna()
+        figure.add_trace(
+            go.Scatter(
+                x=pair[column],
+                y=pair[y],
+                mode="markers",
+                marker={"color": SERIES_COLORS["total"], "size": 8, "opacity": 0.7},
+                customdata=pair.index,
+                hovertemplate=(
+                    "%{customdata}<br>" + columns[column] + ": %{x:.1f}<br>"
+                    "real return %{y:.1%}<extra></extra>"
+                ),
+                visible=column == names[0],
+                showlegend=False,
+            )
+        )
+    buttons = [
+        {
+            "label": columns[column],
+            "method": "update",
+            "args": [
+                {"visible": [other == column for other in names]},
+                {"xaxis": {"title": {"text": columns[column]}}},
+            ],
+        }
+        for column in names
+    ]
+    menu = {
+        "type": "dropdown",
+        "x": 0.0,
+        "xanchor": "left",
+        "y": 1.06,
+        "yanchor": "bottom",
+        "buttons": buttons,
+    }
+    figure.update_xaxes(title_text=columns[names[0]])
+    figure.update_yaxes(
+        tickformat=".0%", zeroline=True, zerolinecolor=TEXT_MUTED, title_text="Real return"
+    )
+    figure.update_layout(updatemenus=[menu], height=520, margin={"t": 130})
+    return _style(figure, title)
+
+
+def event_paths_explorer(paths: pd.DataFrame, title: str) -> go.Figure:
+    """Each event's path, hover for its name; the median drawn on top."""
+    change = paths - 1
+    figure = go.Figure()
+    for name in change.columns:
+        figure.add_trace(
+            go.Scatter(
+                x=change.index,
+                y=change[name],
+                mode="lines",
+                line={"color": "#b3b3b3", "width": 1.2},
+                name=name,
+                hovertemplate=name + ", month %{x}: %{y:+.1%}<extra></extra>",
+            )
+        )
+    median = change.median(axis=1)
+    figure.add_trace(
+        go.Scatter(
+            x=median.index,
+            y=median,
+            mode="lines",
+            line={"color": SERIES_COLORS["total"], "width": 3},
+            name="median",
+            hovertemplate="median, month %{x}: %{y:+.1%}<extra></extra>",
+        )
+    )
+    figure.add_vline(x=0, line_color=TEXT_MUTED, line_width=1)
+    figure.update_xaxes(title_text="Months from the start of the recession", dtick=6)
+    figure.update_yaxes(
+        tickformat=".0%",
+        zeroline=True,
+        zerolinecolor=TEXT_MUTED,
+        title_text="Change in total-return index",
+    )
+    figure.update_layout(height=500, showlegend=False)
+    return _style(figure, title)
