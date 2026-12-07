@@ -5,7 +5,7 @@ drawdowns and recoveries, calendar effects, macroeconomic context, predictive
 modelling and strategy backtests. The aim is evidence that holds up to
 scrutiny, not a dashboard of every available metric.
 
-**Status:** Milestones 0–2 approved. Milestone 3 (crashes and recovery) not started.
+**Status:** Milestones 0–3 approved. Milestone 4 (seasonality) complete, awaiting approval.
 
 ## Documents
 
@@ -47,6 +47,32 @@ This writes `reports/findings/m2_tables.md` (every number the findings quote),
 `reports/figures/m2_*.png` and `data/results/m2/*.csv`. The written findings
 are in [`reports/findings/M2_historical_performance.md`](reports/findings/M2_historical_performance.md),
 and the exploratory work is in `notebooks/02_historical_performance.ipynb`.
+
+## Crashes and recovery (M3)
+
+```bash
+uv run python scripts/run_m3_analysis.py
+```
+
+This writes `reports/findings/m3_tables.md`, static figures in
+`reports/figures/m3_*.png`, and interactive HTML in
+`reports/figures/interactive/` (it loads plotly.js from the CDN). The crash
+database and event lists go to `data/results/m3/` as Parquet and CSV. The
+findings are in [`reports/findings/M3_crashes_and_recovery.md`](reports/findings/M3_crashes_and_recovery.md),
+and the exploratory work is in `notebooks/03_crashes_and_recovery.ipynb`.
+
+## Seasonality and calendar effects (M4)
+
+```bash
+uv run python scripts/run_m4_analysis.py
+```
+
+This writes `reports/findings/m4_tables.md` (including a register of every
+significance test run), static heatmaps and charts in
+`reports/figures/m4_*.png`, interactive HTML in `reports/figures/interactive/`,
+and the result tables to `data/results/m4/`. The findings are in
+[`reports/findings/M4_seasonality.md`](reports/findings/M4_seasonality.md),
+and the robustness checks are in `notebooks/04_seasonality.ipynb`.
 
 ## Disclaimer
 

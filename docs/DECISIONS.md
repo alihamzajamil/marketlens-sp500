@@ -221,3 +221,53 @@ daily volatility by about 0.1 percentage point. Options:
 Decision: (a). The closes stay as published and the quality report keeps
 flagging them. Any later result that leans on daily data (M3 threshold events
 in particular) must say whether one of these dates is involved.
+
+### D20. Two episode definitions; the all-time-high one is primary
+**Status:** Accepted with M3
+
+Methodology §3 defined an episode from a record to the return to that record.
+That definition cannot see declines inside a long underwater stretch: the
+1937-38 fall of 54.5% is part of the 1929-54 episode. M3 therefore also
+implements swing declines (from a local peak; ended by a rebound of the same
+percentage), the convention behind most bear-market counts. Threshold events
+and recovery statistics use the all-time-high definition, because it never
+double-counts and "back to even" means something to an investor. The swing
+definition is reported alongside as a robustness check. Its weakness is that
+it splits episodes people treat as one (1929-32, 2000-02, 2007-09).
+
+### D21. Interactive figures as standalone Plotly HTML from M3
+**Status:** Accepted with M3 (amends D18)
+
+The M3 brief asks for interactive visualisations, so `viz/interactive.py`
+writes Plotly figures to `reports/figures/interactive/`. Static Matplotlib
+figures stay the ones embedded in reports. The HTML loads plotly.js from its
+CDN (about 1 MB per file instead of about 5 MB); viewing it offline would
+need `include_plotlyjs=True`. The same builders will feed the M8 dashboard.
+
+### D22. Event studies use a shifted-event test, not a naive or i.i.d. bootstrap
+**Status:** Accepted with M3
+
+Methodology §3 planned a block bootstrap for the difference between event
+and unconditional forward returns. The implemented test is simpler and
+targets the actual problem: it shifts the whole set of event dates by one
+random offset (wrapping round), which keeps the number of events and the gaps
+between them, and so their clustering. A naive t-test for 5% declines at 3
+years gives p = 0.02; the shifted test gives p = 0.12.
+
+### D23. Seasonality samples, test register and power reporting
+**Status:** Proposed with M4
+
+- **Total returns, not real.** CPI-U is not seasonally adjusted, so
+  deflating monthly returns by it would mix consumer prices' seasonal
+  pattern into the market's. Within a year inflation is close to a constant
+  shift, which leaves bucket-versus-rest comparisons almost unchanged.
+- **Daily calendar work starts in 1953** (Q2: Saturday sessions before mid-1952
+  are missing). Realised volatility by month uses 1928 onward, because the
+  missing sessions affect all months alike.
+- **Pre-1928 monthly averages are an out-of-sample check only**, never pooled
+  with the main sample.
+- **Every test goes into one register.** Benjamini-Hochberg adjustment is
+  applied within each family and across the whole register. In a two-bucket
+  family the second bucket's mean test mirrors the first and is listed once.
+- **Every family reports its minimum detectable difference** (80% power, 5%
+  level) so that "not significant" is read as "unknown" where power is low.

@@ -105,6 +105,21 @@ period, using a block bootstrap for the difference. Event counts for the
 deeper thresholds will be small (likely a dozen or so), and results will be
 presented with that in mind.
 
+**As implemented in M3.**
+- Episodes are detected on daily price closes. Two definitions are used,
+  from the all-time high (primary) and swing declines (D20).
+- Investor outcomes are measured on the total-return index and on that index
+  deflated by monthly CPI.
+- Forward returns start at the close of the crossing day. They end on the
+  first close on or after the anniversary, and are annualised over the
+  actual calendar time.
+- Significance comes from the shifted-event test (D22), not a block
+  bootstrap.
+- Recovery medians are Kaplan-Meier estimates, with the episode in progress
+  censored.
+- Code: `analytics/drawdowns.py`, `analytics/events.py`,
+  `analytics/crashes.py`.
+
 ## 4. Seasonality and calendar effects (M4)
 
 Calendar patterns are the area most prone to data mining, so the bar is
@@ -125,6 +140,34 @@ deliberately high.
   large an effect would need to be to be detectable at all.
 - Findings are written as "historically observed, statistically
   distinguishable / not distinguishable from noise", never as trading advice.
+
+**As implemented in M4.**
+- Samples (D23): monthly and quarterly total returns from 1928; daily price
+  returns from 1953 for weekday and turn of month; calendar-year total
+  returns, 1928-2025, for the presidential cycle. Shiller's 1871-1927
+  monthly averages serve only as a rough out-of-sample check.
+- Each bucket is compared with all other buckets using three tests:
+  - Welch t on the mean;
+  - Mann-Whitney on ranks;
+  - binomial on the hit rate, against the overall share.
+- Kruskal-Wallis is run across buckets.
+- Every test is listed in one register. BH adjustment is applied within each
+  family and across the register.
+- Each family reports its minimum detectable difference (80% power, 5%
+  level).
+- Stability uses two halves and four quarter-century sub-periods (1953-2026
+  splits for daily data), with a `same_sign` flag.
+- Turn of month is the last trading day and the first three of the next.
+- Seasonal volatility is the monthly standard deviation of daily returns,
+  annualised. Months with fewer than 15 sessions are dropped. It is tested on
+  the log scale, so crash months cannot dominate.
+- Notebook 04 adds the following robustness checks:
+  - label-permutation tests, including one against the most extreme of the
+    twelve months;
+  - trimming of extreme observations;
+  - decade-by-decade estimates.
+- Code: `analytics/seasonality.py` (statistics),
+  `analytics/calendar_effects.py` (families and tables).
 
 ## 5. Macroeconomic analysis (M5)
 

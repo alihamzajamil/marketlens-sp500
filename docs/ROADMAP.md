@@ -8,8 +8,8 @@ and an explicit approval before the next one starts.
 | 0 | Planning and architecture | Approved 2026-12-07 |
 | 1 | Data collection and engineering | Approved 2026-12-07 |
 | 2 | EDA and historical performance | Approved 2026-12-07 |
-| 3 | Crashes and recovery | Not started |
-| 4 | Seasonality and calendar effects | Not started |
+| 3 | Crashes and recovery | Approved 2026-12-07 |
+| 4 | Seasonality and calendar effects | **Awaiting approval** |
 | 5 | Macroeconomic analysis | Not started |
 | 6 | Machine learning and predictive analytics | Not started |
 | 7 | Strategy backtesting | Not started |

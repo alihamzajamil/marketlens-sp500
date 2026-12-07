@@ -1,0 +1,356 @@
+"""Interactive Plotly figures, saved as standalone HTML.
+
+Same colour roles as ``viz.static``. Each figure carries the details a reader
+would otherwise have to look up in a table (dates, depths, durations) in its
+hover text. The HTML loads plotly.js from its CDN, which keeps each file small
+but means viewing it needs an internet connection.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from marketlens.viz.static import GRID, LOSS, SERIES_COLORS, SERIES_LABELS, TEXT, TEXT_MUTED
+
+# Episode classes are ordered by severity, so they share one hue at
+# increasing strength rather than four unrelated colours.
+CLASS_SHADES = {
+    "correction": "rgba(236, 70, 71, 0.10)",
+    "bear market": "rgba(236, 70, 71, 0.22)",
+    "severe bear market": "rgba(236, 70, 71, 0.36)",
+}
+
+LAYOUT = {
+    "template": "simple_white",
+    "font": {"family": "Helvetica, Arial, sans-serif", "size": 12, "color": TEXT},
+    # Title pinned to the top edge; legends and buttons sit on a row below it.
+    "title": {"x": 0.01, "xanchor": "left", "y": 0.98, "yanchor": "top", "font": {"size": 16}},
+    "legend": {"orientation": "h", "x": 0.0, "y": 1.02, "yanchor": "bottom"},
+    "hoverlabel": {"bgcolor": "white", "font": {"color": TEXT}},
+    "margin": {"l": 70, "r": 30, "t": 110, "b": 60},
+}
+
+
+def _style(figure: go.Figure, title: str) -> go.Figure:
+    figure.update_layout(**LAYOUT, title_text=title)
+    figure.update_xaxes(showgrid=False, linecolor=GRID, tickfont={"color": TEXT_MUTED})
+    figure.update_yaxes(
+        gridcolor=GRID, showgrid=True, linecolor=GRID, tickfont={"color": TEXT_MUTED}
+    )
+    return figure
+
+
+def _date(value: pd.Timestamp | None) -> str:
+    return "not yet" if value is None or pd.isna(value) else f"{value:%d %b %Y}"
+
+
+def drawdown_explorer(close: pd.Series, episodes: pd.DataFrame, title: str) -> go.Figure:
+    """Daily price drawdown with every correction and bear market shaded.
+
+    Hovering a trough shows the episode's dates, depth and time to recover.
+    """
+    drawdown = (close / close.cummax() - 1.0).round(4)
+    figure = go.Figure()
+    figure.add_trace(
+        go.Scattergl(
+            x=drawdown.index,
+            y=drawdown,
+            mode="lines",
+            line={"color": LOSS, "width": 1},
+            fill="tozeroy",
+            fillcolor="rgba(236, 70, 71, 0.18)",
+            name="Below previous high",
+            hovertemplate="%{x|%d %b %Y}<br>%{y:.1%} below the high<extra></extra>",
+        )
+    )
+    shown = episodes[episodes["depth_class"].isin(CLASS_SHADES)]
+    records = shown.to_dict("records")
+    for row in records:
+        end = row["recovery"] if row["recovered"] else close.index[-1]
+        figure.add_vrect(
+            x0=row["peak"],
+            x1=end,
+            fillcolor=CLASS_SHADES[row["depth_class"]],
+            line_width=0,
+            layer="below",
+        )
+    hover = [
+        f"<b>{row['depth_class'].capitalize()}</b><br>"
+        f"Peak {_date(row['peak'])}<br>Trough {_date(row['trough'])} ({row['depth']:.1%})<br>"
+        f"Back to the old high: {_date(row['recovery'])}<br>"
+        f"{row['days_peak_to_recovery'] / 365.25:.1f} years peak to recovery"
+        + ("" if row["recovered"] else " so far")
+        for row in records
+    ]
+    figure.add_trace(
+        go.Scatter(
+            x=shown["trough"],
+            y=shown["depth"],
+            mode="markers",
+            marker={"color": TEXT, "size": 7, "symbol": "triangle-up"},
+            name="Trough (hover for details)",
+            hovertext=hover,
+            hoverinfo="text",
+        )
+    )
+    figure.update_yaxes(tickformat=".0%", range=[-0.9, 0.02], title_text="Below previous high")
+    figure.update_xaxes(rangeslider={"visible": True, "thickness": 0.06})
+    figure.update_layout(height=580)
+    return _style(figure, title)
+
+
+def break_even_explorer(episodes: pd.DataFrame, title: str) -> go.Figure:
+    """Years back to even after each bear market, on price, total and real returns."""
+    rows = episodes.sort_values("peak")
+    labels = [f"{p:%b %Y} ({d:.0%})" for p, d in zip(rows["peak"], rows["depth"], strict=True)]
+    figure = go.Figure()
+    for name in ("price", "total", "real"):
+        years = rows[f"years_to_even_{name}"]
+        done = rows[f"{name}_recovered"]
+        when = rows["recovery"] if name == "price" else rows[f"{name}_even"]
+        figure.add_trace(
+            go.Scatter(
+                x=years,
+                y=labels,
+                mode="markers",
+                name=SERIES_LABELS[name],
+                marker={
+                    "color": np.where(done, SERIES_COLORS[name], "white").tolist(),
+                    "line": {"color": SERIES_COLORS[name], "width": 1.5},
+                    "size": 10,
+                },
+                customdata=np.column_stack(
+                    [[_date(w) for w in when], np.where(done, "", " so far")]
+                ),
+                hovertemplate=(
+                    f"<b>%{{y}}</b><br>{SERIES_LABELS[name]}: back to even "
+                    "%{customdata[0]}<br>%{x:.1f} years%{customdata[1]}<extra></extra>"
+                ),
+            )
+        )
+    figure.update_xaxes(
+        type="log",
+        title_text="Years from the price peak until back to even",
+        tickvals=[0.25, 0.5, 1, 2, 5, 10, 25],
+    )
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_layout(height=160 + 34 * len(rows))
+    return _style(figure, title)
+
+
+def returns_after_declines_explorer(
+    event_sets: dict[str, pd.DataFrame], everyday: pd.DataFrame, title: str
+) -> go.Figure:
+    """Each event's forward total return, one panel per horizon.
+
+    ``event_sets`` maps a definition name to its event list; buttons switch
+    between them. The grey band is the 10th-90th percentile from every day
+    and the grey line its median.
+    """
+    horizons = list(everyday.index)
+    figure = make_subplots(
+        rows=1,
+        cols=len(horizons),
+        shared_yaxes=True,
+        subplot_titles=[f"Next {h} year{'s' if h > 1 else ''}" for h in horizons],
+        horizontal_spacing=0.04,
+    )
+    first = next(iter(event_sets))
+    visible: dict[str, list[bool]] = {name: [] for name in event_sets}
+    rng = np.random.default_rng(7)  # fixed jitter so reruns give the same picture
+    for col, years in enumerate(horizons, start=1):
+        base = everyday.loc[years]
+        figure.add_hrect(
+            y0=base["p10"],
+            y1=base["p90"],
+            fillcolor=GRID,
+            line_width=0,
+            layer="below",
+            row=1,
+            col=col,
+        )
+        figure.add_hline(y=base["median"], line={"color": TEXT_MUTED, "width": 1}, row=1, col=col)
+        for name, events in event_sets.items():
+            thresholds = sorted(events["threshold"].unique())
+            for x, threshold in enumerate(thresholds):
+                column = f"total_{years}y"
+                subset = events[(events["threshold"] == threshold) & events[column].notna()]
+                figure.add_trace(
+                    go.Scatter(
+                        x=x + rng.uniform(-0.2, 0.2, len(subset)),
+                        y=subset[column],
+                        mode="markers",
+                        marker={"color": SERIES_COLORS["total"], "size": 7, "opacity": 0.6},
+                        customdata=np.column_stack(
+                            [subset["date"].dt.strftime("%d %b %Y"), subset["drawdown_from_high"]]
+                        ),
+                        hovertemplate=(
+                            f"Decline reached {threshold:.0%} on " + "%{customdata[0]}<br>"
+                            "Index then %{customdata[1]:.1%} below its all-time high<br>"
+                            f"Next {years}y: " + "%{y:.1%} a year<extra></extra>"
+                        ),
+                        showlegend=False,
+                        visible=name == first,
+                    ),
+                    row=1,
+                    col=col,
+                )
+                for other in event_sets:
+                    visible[other].append(other == name)
+            figure.update_xaxes(
+                tickvals=list(range(len(thresholds))),
+                ticktext=[f"{t:.0%}" for t in thresholds],
+                title_text="Decline reached",
+                row=1,
+                col=col,
+            )
+    figure.update_yaxes(tickformat=".0%", zeroline=True, zerolinecolor=TEXT_MUTED)
+    figure.update_yaxes(title_text="Annualised total return", row=1, col=1)
+    buttons = [
+        {"label": name, "method": "update", "args": [{"visible": flags}]}
+        for name, flags in visible.items()
+    ]
+    # The buttons get their own row under the title so narrow screens don't overlap them.
+    menu = {
+        "type": "buttons",
+        "direction": "right",
+        "x": 0.0,
+        "xanchor": "left",
+        "y": 1.13,
+        "yanchor": "bottom",
+        "buttons": buttons,
+    }
+    figure = _style(figure, title)
+    figure.update_layout(updatemenus=[menu], height=520, margin={"t": 130})
+    return figure
+
+
+# Loss red through neutral grey to gain blue, the same roles as the static figures.
+DIVERGING = [[0.0, LOSS], [0.5, "#f0f0f0"], [1.0, SERIES_COLORS["total"]]]
+
+
+def return_heatmap_explorer(grid: pd.DataFrame, limit: float, title: str) -> go.Figure:
+    """Year x month heatmap of returns; hover shows the exact month."""
+    text = [[f"{m} {y}" for m in grid.columns] for y in grid.index]
+    figure = go.Figure(
+        go.Heatmap(
+            z=grid.T.to_numpy(dtype=float),
+            x=grid.index,
+            y=list(grid.columns),
+            customdata=np.array(text, dtype=object).T,
+            colorscale=DIVERGING,
+            zmid=0.0,
+            zmin=-limit,
+            zmax=limit,
+            colorbar={"tickformat": ".0%", "title": {"text": "Return"}},
+            hovertemplate="%{customdata}: %{z:.1%}<extra></extra>",
+        )
+    )
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(showgrid=False)
+    figure.update_layout(height=460)
+    return _style(figure, title)
+
+
+def stability_explorer(
+    tables: dict[str, pd.DataFrame],
+    columns: dict[str, list[str]],
+    units: dict[str, tuple[float, str]],
+    title: str,
+) -> go.Figure:
+    """Bucket-minus-rest differences by sub-period, one heatmap per calendar effect.
+
+    Buttons switch between effects. ``units`` gives each effect's display
+    scale and label, e.g. (100, "points") or (10_000, "bp a day").
+    """
+    figure = go.Figure()
+    names = list(tables)
+    for name in names:
+        table = tables[name]
+        scale, unit = units[name]
+        values = table[columns[name]].to_numpy(dtype=float) * scale
+        limit = float(np.nanmax(np.abs(values)))
+        figure.add_trace(
+            go.Heatmap(
+                z=values,
+                x=[c.replace("full_sample", "All years") for c in columns[name]],
+                y=list(table.index),
+                colorscale=DIVERGING,
+                zmid=0.0,
+                zmin=-limit,
+                zmax=limit,
+                text=np.round(values, 1),
+                texttemplate="%{text}",
+                colorbar={"title": {"text": unit}},
+                hovertemplate=("%{y}, %{x}: %{z:.2f} " + unit + " vs the rest<extra></extra>"),
+                visible=name == names[0],
+            )
+        )
+    buttons = [
+        {
+            "label": name,
+            "method": "update",
+            "args": [{"visible": [other == name for other in names]}],
+        }
+        for name in names
+    ]
+    menu = {
+        "type": "buttons",
+        "direction": "right",
+        "x": 0.0,
+        "xanchor": "left",
+        "y": 1.04,
+        "yanchor": "bottom",
+        "buttons": buttons,
+    }
+    figure.update_yaxes(autorange="reversed", showgrid=False)
+    figure.update_xaxes(showgrid=False, side="bottom")
+    figure.update_layout(updatemenus=[menu], height=560, margin={"t": 130})
+    return _style(figure, title)
+
+
+def bucket_strip_explorer(
+    values: pd.Series, buckets: np.ndarray, order: list[str], title: str
+) -> go.Figure:
+    """Each observation per bucket with its date on hover (used for the election cycle)."""
+    figure = go.Figure()
+    rng = np.random.default_rng(7)
+    dates = pd.DatetimeIndex(values.index)
+    for x, name in enumerate(order):
+        inside = buckets == name
+        group = values[inside]
+        figure.add_trace(
+            go.Scatter(
+                x=x + rng.uniform(-0.2, 0.2, len(group)),
+                y=group,
+                mode="markers",
+                marker={"color": SERIES_COLORS["total"], "size": 9, "opacity": 0.65},
+                customdata=dates[inside].year,
+                hovertemplate="%{customdata}: %{y:.1%}<extra></extra>",
+                name=name,
+                showlegend=False,
+            )
+        )
+        figure.add_shape(
+            type="line",
+            x0=x - 0.3,
+            x1=x + 0.3,
+            y0=group.mean(),
+            y1=group.mean(),
+            line={"color": TEXT, "width": 3},
+        )
+    figure.update_xaxes(tickvals=list(range(len(order))), ticktext=order)
+    figure.update_yaxes(tickformat=".0%", zeroline=True, zerolinecolor=TEXT_MUTED)
+    figure.update_layout(height=480)
+    return _style(figure, title)
+
+
+def save_html(figure: go.Figure, path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.write_html(path, include_plotlyjs="cdn", full_html=True)
+    return path

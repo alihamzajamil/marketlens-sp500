@@ -86,11 +86,11 @@ marketlens/
 │   ├── processed/            aligned analysis panels
 │   └── results/              precomputed model/backtest outputs for the app
 ├── docs/                     architecture, inventory, methodology, decisions
-├── notebooks/                one per research milestone, narrative only (02_historical_performance)
+├── notebooks/                one per research milestone, narrative only (02_ to 04_)
 ├── reports/
 │   ├── figures/
 │   └── findings/             written research findings per milestone
-├── scripts/                  thin CLIs: build_data (M1), run_m2_analysis (M2); later runners
+├── scripts/                  thin CLIs: build_data (M1), run_m2/m3/m4_analysis; later runners
 ├── src/marketlens/
 │   ├── config.py             loads sources.toml, resolves paths
 │   ├── data.py               loads the processed tables for analysis
@@ -99,10 +99,12 @@ marketlens/
 │   ├── ingest/               snapshot.py (immutable storage), download.py (all sources)
 │   ├── processing/           parsers, sources (bundle), construct (market), macro
 │   ├── quality/              checks (generic), validation (suite), report
-│   ├── analytics/            returns, risk, rolling, inference, performance (M2); later drawdowns, seasonality, macro
+│   ├── analytics/            returns, risk, rolling, inference, performance (M2); drawdowns,
+│   │                         events, crashes (M3); seasonality, calendar_effects (M4);
+│   │                         later macro
 │   ├── models/               features, labels, walk-forward, baselines, evaluation
 │   ├── backtest/             engine, strategies, cost model
-│   └── viz/                  static.py (Matplotlib report figures); Plotly builders in M8
+│   └── viz/                  static.py (Matplotlib report figures), interactive.py (Plotly HTML)
 ├── app/                      Streamlit entry point and pages
 └── tests/
     ├── unit/                 formulas against hand-computed fixtures

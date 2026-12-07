@@ -10,7 +10,10 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from marketlens.analytics.calendar_effects import families
+from marketlens.analytics.drawdowns import underwater_episodes
 from marketlens.config import Paths
+from marketlens.data import ProcessedData
 from marketlens.ingest.snapshot import list_complete_snapshots
 from marketlens.pipeline import build
 
@@ -79,3 +82,58 @@ def test_total_return_exceeds_price_return_over_the_long_run(processed):
     # Dividends roughly multiply terminal wealth many times over a century;
     # a ratio near 1 would mean dividends were lost somewhere.
     assert tr_growth / price_growth > 10
+
+
+@pytest.mark.parametrize(
+    ("peak", "trough", "depth"),
+    [
+        # Widely published peak and trough closes of the best-known declines.
+        ("1987-08-25", "1987-12-04", 223.92 / 336.77 - 1),
+        ("2000-03-24", "2002-10-09", 776.76 / 1527.46 - 1),
+        ("2007-10-09", "2009-03-09", 676.53 / 1565.15 - 1),
+        ("2020-02-19", "2020-03-23", 2237.40 / 3386.15 - 1),
+        ("2022-01-03", "2022-10-12", 3577.03 / 4796.56 - 1),
+    ],
+)
+def test_episode_detection_finds_documented_declines(processed, peak, trough, depth):
+    episodes = underwater_episodes(processed["market_daily"]["close"]).set_index("peak")
+    found = episodes.loc[pd.Timestamp(peak)]
+    assert found["trough"] == pd.Timestamp(trough)
+    assert found["depth"] == pytest.approx(depth, abs=1e-4)
+
+
+def test_1929_crash_and_its_25_year_recovery(processed):
+    deepest = underwater_episodes(processed["market_daily"]["close"]).nsmallest(1, "depth").iloc[0]
+    assert deepest["trough"] == pd.Timestamp("1932-06-01")
+    assert deepest["depth"] == pytest.approx(-0.862, abs=1e-3)
+    # The price index first closed above its 1929 high in September 1954.
+    assert deepest["recovery"].strftime("%Y-%m") == "1954-09"
+
+
+@pytest.fixture(scope="module")
+def calendar_families(processed):
+    data = ProcessedData(
+        daily=processed["market_daily"],
+        monthly=processed["market_monthly"],
+        macro=processed["macro_monthly"],
+        build={},
+    )
+    return families(data)
+
+
+def test_calendar_samples_start_and_end_where_documented(calendar_families):
+    month = calendar_families["month"].returns
+    assert len(month) == 1186
+    assert month.index[0] == pd.Timestamp("1928-01-31")
+
+    # Day-of-week work starts after Saturday trading ended, and has no weekends.
+    days = pd.DatetimeIndex(calendar_families["weekday"].returns.index)
+    assert days[0] == pd.Timestamp("1953-01-02")
+    assert days.day_of_week.max() == 4
+
+    # Only complete quarters and complete calendar years.
+    assert calendar_families["quarter"].returns.index[-1].month % 3 == 0
+    cycle = calendar_families["cycle"]
+    years = pd.DatetimeIndex(cycle.returns.index).year
+    assert (years[0], years[-1], len(years)) == (1928, 2025, 98)
+    assert cycle.buckets[0] == "election"  # Hoover, November 1928

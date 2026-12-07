@@ -21,8 +21,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator, PercentFormatter
+from scipy.stats import t as stats_t
 
 SERIES_COLORS = {"total": "#257de0", "real": "#f47230", "price": "#00b894"}
 SERIES_LABELS = {
@@ -330,6 +332,248 @@ def rolling_line(
         )
     axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
     axes.set_xlabel("Start of 10-year holding period")
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def break_even_years(episodes: pd.DataFrame, title: str, note: str) -> Figure:
+    """Years from the price peak back to even, on price, total and real returns.
+
+    One row per episode, oldest at the top, log axis. A hollow marker means
+    the investor was still below even when the data ends, so the true value
+    is longer than shown.
+    """
+    rows = episodes.sort_values("peak", ascending=False)
+    figure, axes = _new(height=0.32 * len(rows) + 1.2)
+    y = np.arange(len(rows))
+    columns = {
+        name: rows[f"years_to_even_{name}"].to_numpy() for name in ("price", "total", "real")
+    }
+    stacked = np.vstack(list(columns.values()))
+    axes.hlines(y, stacked.min(axis=0), stacked.max(axis=0), color=GRID, linewidth=2, zorder=1)
+    for name in ("price", "total", "real"):
+        done = rows[f"{name}_recovered"].to_numpy()
+        color = SERIES_COLORS[name]
+        axes.scatter(
+            columns[name][done], y[done], s=34, color=color, zorder=3, label=SERIES_LABELS[name]
+        )
+        axes.scatter(
+            columns[name][~done], y[~done], s=34, facecolor="white", edgecolor=color, zorder=3
+        )
+    labels = [f"{p:%b %Y}  ({d:.0%})" for p, d in zip(rows["peak"], rows["depth"], strict=True)]
+    axes.set_yticks(y, labels)
+    axes.set_xscale("log")
+    ticks = [0.25, 0.5, 1, 2, 5, 10, 25]
+    axes.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    axes.set_xlabel("Years from the price peak until back to even")
+    axes.grid(axis="y", visible=False)
+    axes.legend(loc="lower right", fontsize=8)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def returns_after_declines(
+    events: pd.DataFrame, everyday: pd.DataFrame, series: str, title: str, note: str
+) -> Figure:
+    """Forward returns after each decline threshold, one panel per horizon.
+
+    Dots are individual events, the dark tick is their median. The grey band
+    is the 10th to 90th percentile of the forward return from every day, and
+    the grey line its median: the baseline an event has to beat.
+    """
+    horizons = list(everyday.index)
+    thresholds = sorted(events["threshold"].unique())
+    figure, panels = plt.subplots(1, len(horizons), figsize=(8, 3.6), sharey=True)
+    rng = np.random.default_rng(7)  # fixed jitter so the figure is reproducible
+    for axes, years in zip(np.atleast_1d(panels), horizons, strict=True):
+        base = everyday.loc[years]
+        axes.axhspan(base["p10"], base["p90"], color=GRID, alpha=0.8, linewidth=0)
+        axes.axhline(base["median"], color=TEXT_MUTED, linewidth=1.0)
+        for x, threshold in enumerate(thresholds):
+            values = events.loc[events["threshold"] == threshold, f"{series}_{years}y"].dropna()
+            jitter = rng.uniform(-0.18, 0.18, len(values))
+            axes.scatter(
+                x + jitter, values, s=12, color=SERIES_COLORS[series], alpha=0.55, linewidth=0
+            )
+            axes.hlines(values.median(), x - 0.28, x + 0.28, color=TEXT, linewidth=1.8)
+        axes.axhline(0, color=TEXT_MUTED, linewidth=0.6, linestyle=":")
+        axes.set_xticks(range(len(thresholds)), [f"{t:.0%}" for t in thresholds])
+        axes.set_xlabel("Decline reached")
+        axes.set_title(f"Next {years} year{'s' if years > 1 else ''}", fontsize=9.5)
+        axes.grid(axis="x", visible=False)
+    first = np.atleast_1d(panels)[0]
+    first.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    first.set_ylabel("Annualised total return")
+    figure.suptitle(title, x=0.01, ha="left", fontsize=11, fontweight="bold", color=TEXT)
+    _note(figure, note)
+    return figure
+
+
+def _diverging() -> LinearSegmentedColormap:
+    # Loss red through a neutral grey to gain blue: polarity, never a rainbow.
+    return LinearSegmentedColormap.from_list("gain_loss", [LOSS, "#f0f0f0", GAIN])
+
+
+@_styled
+def return_heatmap(grid: pd.DataFrame, limit: float, title: str, note: str) -> Figure:
+    """Year x month grid of returns, colour clipped at +/- ``limit``."""
+    figure, axes = _new(height=3.4)
+    image = axes.imshow(
+        grid.T.to_numpy(dtype=float),
+        aspect="auto",
+        cmap=_diverging(),
+        norm=TwoSlopeNorm(vmin=-limit, vcenter=0.0, vmax=limit),
+        interpolation="nearest",
+        extent=(grid.index[0] - 0.5, grid.index[-1] + 0.5, len(grid.columns) - 0.5, -0.5),
+    )
+    axes.set_yticks(range(len(grid.columns)), list(grid.columns))
+    axes.grid(False)
+    colorbar = figure.colorbar(image, ax=axes, fraction=0.025, pad=0.01)
+    colorbar.ax.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    colorbar.outline.set_visible(False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def bucket_means(
+    table: pd.DataFrame, overall: float, scale: float, unit: str, title: str, note: str
+) -> Figure:
+    """Mean per bucket with a 90% t-interval; buckets significant after adjustment are labelled.
+
+    ``scale`` converts the stored decimals for display (100 for percent, 10,000
+    for basis points) and ``unit`` names the result on the axis.
+    """
+    figure, axes = _new(height=3.4)
+    x = np.arange(len(table))
+    mean = table["mean"].to_numpy() * scale
+    half = (
+        stats_t.ppf(0.95, table["count"] - 1)
+        * table["std"].to_numpy()
+        / np.sqrt(table["count"].to_numpy())
+        * scale
+    )
+    # The average line is explained in the note: any label on the line itself
+    # lands on a whisker for at least one bucket.
+    axes.axhline(overall * scale, color=TEXT_MUTED, linewidth=1.0)
+    axes.vlines(x, mean - half, mean + half, color=SERIES_COLORS["total"], linewidth=1.4)
+    axes.scatter(x, mean, s=34, color=SERIES_COLORS["total"], zorder=3)
+    flagged = table["welch_p_adjusted"].to_numpy() < 0.05
+    if flagged.any():
+        # Room under the lowest whisker for the labels hung below it.
+        low, high = float((mean - half).min()), float((mean + half).max())
+        axes.set_ylim(low - 0.18 * (high - low), None)
+    for position, (name, row) in enumerate(table.iterrows()):
+        if row["welch_p_adjusted"] < 0.05:
+            axes.annotate(
+                f"{name}: adjusted p = {row['welch_p_adjusted']:.3f}",
+                xy=(position, mean[position] - half[position]),
+                xytext=(0, -6),
+                textcoords="offset points",
+                ha="center",
+                va="top",
+                fontsize=7.5,
+                color=TEXT,
+            )
+    axes.axhline(0, color=TEXT_MUTED, linewidth=0.6, linestyle=":")
+    axes.set_xticks(x, list(table.index))
+    axes.set_ylabel(unit)
+    axes.grid(axis="x", visible=False)
+    axes.set_title(title)
+    _note(figure, f"{note} Grey line: average of all.")
+    return figure
+
+
+@_styled
+def stability_heatmap(
+    table: pd.DataFrame, columns: list[str], scale: float, fmt: str, title: str, note: str
+) -> Figure:
+    """Bucket-minus-rest difference in each sub-period, printed in each cell."""
+    values = table[columns].to_numpy(dtype=float) * scale
+    limit = float(np.nanmax(np.abs(values)))
+    figure, axes = _new(width=8.0, height=0.3 * len(table) + 1.4)
+    axes.imshow(
+        values,
+        aspect="auto",
+        cmap=_diverging(),
+        norm=TwoSlopeNorm(vmin=-limit, vcenter=0.0, vmax=limit),
+    )
+    for (row, col), value in np.ndenumerate(values):
+        axes.text(col, row, format(value, fmt), ha="center", va="center", fontsize=7.5, color=TEXT)
+    labels = [c.replace("full_sample", "All years") for c in columns]
+    axes.set_xticks(range(len(columns)), labels)
+    axes.set_yticks(range(len(table)), list(table.index))
+    axes.tick_params(length=0)
+    axes.grid(False)
+    for spine in axes.spines.values():
+        spine.set_visible(False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def bucket_strip(
+    values: pd.Series, buckets: np.ndarray, order: list[str], title: str, note: str
+) -> Figure:
+    """Every observation per bucket, with the bucket mean as a dark tick."""
+    figure, axes = _new(height=3.6)
+    rng = np.random.default_rng(7)
+    data = pd.DataFrame({"value": values.to_numpy(), "bucket": buckets})
+    for x, name in enumerate(order):
+        group = data.loc[data["bucket"] == name, "value"]
+        jitter = rng.uniform(-0.2, 0.2, len(group))
+        axes.scatter(x + jitter, group, s=16, color=SERIES_COLORS["total"], alpha=0.6, linewidth=0)
+        axes.hlines(group.mean(), x - 0.3, x + 0.3, color=TEXT, linewidth=2)
+        axes.annotate(
+            f"mean {group.mean():+.1%}",
+            xy=(x + 0.3, group.mean()),
+            xytext=(4, 0),
+            textcoords="offset points",
+            va="center",
+            fontsize=7.5,
+            color=TEXT,
+            bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": "none"},
+            zorder=4,
+        )
+    axes.axhline(0, color=TEXT_MUTED, linewidth=0.6, linestyle=":")
+    axes.set_xticks(range(len(order)), order)
+    axes.set_xlim(-0.6, len(order) - 0.1)
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.grid(axis="x", visible=False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def volatility_by_month(table: pd.DataFrame, title: str, note: str) -> Figure:
+    """Median realised volatility per calendar month (dot) and its mean (hollow)."""
+    figure, axes = _new(height=3.4)
+    x = np.arange(len(table))
+    axes.vlines(x, table["median"], table["mean"], color=GRID, linewidth=2)
+    axes.scatter(x, table["median"], s=34, color=SERIES_COLORS["total"], zorder=3, label="Median")
+    axes.scatter(
+        x,
+        table["mean"],
+        s=34,
+        facecolor="white",
+        edgecolor=SERIES_COLORS["total"],
+        zorder=3,
+        label="Mean (pulled up by crash months)",
+    )
+    axes.set_xticks(x, list(table.index))
+    axes.yaxis.set_major_locator(MultipleLocator(0.04))
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.set_ylabel("Annualised daily volatility")
+    axes.set_ylim(0, None)
+    axes.legend(loc="lower left", fontsize=8)
+    axes.grid(axis="x", visible=False)
     axes.set_title(title)
     _note(figure, note)
     return figure

@@ -94,3 +94,77 @@ standardisation:
 | `vix_cboe_daily` | CBOE VIX open/high/low/close. |
 | `shiller_monthly` | Shiller price (monthly average), dividend, earnings, CPI, long rate, CAPE. Includes Shiller's estimated recent rows. |
 | `fred_<column>` | One table per FRED series, named by its column above. Daily series keep their market-holiday blanks. |
+
+## Derived results: M3 crash database
+
+Written by `scripts/run_m3_analysis.py` to `data/results/m3/` (Parquet and CSV).
+These are regenerated from the processed tables, not inputs.
+
+**`crash_database`**: one row per decline of 5% or more from an all-time high
+in the daily price index.
+
+| Column | Meaning |
+|--------|---------|
+| `peak`, `peak_level` | Record close the decline started from. |
+| `trough`, `trough_level` | Lowest close before the record was regained (or before the data ends). |
+| `depth` | `trough_level / peak_level - 1` (negative). |
+| `recovery` | First close at or above `peak_level`; empty if not yet. |
+| `days_peak_to_trough`, `days_trough_to_recovery`, `days_peak_to_recovery` | Calendar days; run to the last close for an unrecovered episode. |
+| `recovered`, `price_recovered` | Whether the price index regained the record within the data. |
+| `depth_class` | pullback (5-10%), correction (10-20%), bear market (20-30%), severe bear market (30%+). |
+| `total_even`, `real_even` | First date after the trough on which the total-return index, or the CPI-deflated total-return index, regained its value at `peak`. |
+| `years_to_even_price`, `years_to_even_total`, `years_to_even_real` | Years from `peak` to recovery on each measure (to the end of the data if not yet). |
+| `total_recovered`, `real_recovered` | Whether each measure got back to even. |
+
+**`swings_10`, `swings_20`, `swings_30`**: swing declines of at least that size.
+Columns: `peak`, `crossing` (first close the threshold below the peak), `trough`,
+`end` (first close the same percentage above the trough; empty while the
+decline is still running), the levels, `depth`, `days_peak_to_trough`,
+`ended`, `depth_class`.
+
+**`events_new_high`, `events_swing`**: one row per threshold event. Columns:
+`threshold`, `date` (crossing day), `drawdown_from_high`, the annualised
+forward returns `total_{1,3,5}y` and `real_{1,3,5}y` (empty where the window
+runs past the data), and `suspect_date` (the event falls on a close flagged
+under D19 or on the day after one).
+
+## Derived results: M4 calendar effects
+
+Written by `scripts/run_m4_analysis.py` to `data/results/m4/` (Parquet and
+CSV). Families: `month`, `quarter`, `weekday`, `turn_of_month`, `cycle`
+(presidential cycle). Returns are decimals: monthly, quarterly or annual for
+the first and last, daily for weekday and turn of month.
+
+**`<family>_effects`**: one row per bucket, compared with all other buckets.
+
+| Column | Meaning |
+|--------|---------|
+| `count`, `mean`, `median`, `std` | Observations in the bucket and their summary. |
+| `hit_rate` | Share of returns above zero. |
+| `difference_vs_rest` | Bucket mean minus the mean of all other buckets. |
+| `welch_p`, `welch_p_adjusted` | Welch t-test on the means; BH-adjusted within the family. |
+| `rank_p` | Mann-Whitney rank test of the same comparison. |
+| `hit_rate_p`, `hit_rate_p_adjusted` | Binomial test of the hit rate against the overall share; BH-adjusted within the family. |
+
+**`<family>_stability`**: `difference_vs_rest` for the full sample and each
+sub-period (columns named by years, e.g. `1928-1976`). `same_sign` is true
+when every sub-period has the full-sample sign.
+
+**`power`**: per family, `observations`, `per_bucket` (median bucket size),
+`std`, `minimum_detectable_difference` (80% power, 5% level) and
+`kruskal_wallis_p`.
+
+**`register`**: every test run in M4. Columns: `family`, `bucket` (`all` for
+Kruskal-Wallis), `test`, `p`, `p_adjusted_in_family` (empty for
+Kruskal-Wallis) and `p_adjusted_all_tests`.
+
+**`month_frequencies`**: per month, the share of years up, up more than 5%
+and down more than 5%. **`month_early`**: month statistics for 1871-1927
+from Shiller's monthly averages (rough check only). **`year_by_month`**:
+monthly total returns as a year x month grid.
+
+**`volatility_by_month`**: realised volatility (annualised standard deviation
+of daily price returns within a month) by calendar month. Columns: `months`,
+`median`, `mean`, `p90`, `ratio_vs_rest` (typical volatility relative to other
+months, from mean log volatility), and `welch_p`, `welch_p_adjusted` on log
+volatility.
