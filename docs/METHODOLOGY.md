@@ -1,0 +1,206 @@
+# Analytical Methodology (draft)
+
+This is the plan of record for how each question will be answered. It will be
+refined milestone by milestone; any change to a definition here gets noted in
+`DECISIONS.md` so earlier results can be traced.
+
+## 1. Return conventions
+
+**Three return series, always labelled.**
+- *Price return*: index level only.
+- *Total return*: price plus reinvested dividends.
+- *Real total return*: total return deflated by CPI-U (`CPIAUCNS`; Shiller CPI
+  before 1913).
+
+Unless a chart or table says otherwise, investor-facing results use **real or
+nominal total return**. Price-only returns understate long-run wealth by
+roughly the dividend yield each year, which historically is a large share of
+the total; showing them alone would be misleading.
+
+**Simple vs log returns.** Reported returns are simple returns. Log returns are
+used internally where additivity matters (aggregation, some regressions).
+
+**CAGR** is the geometric rate: `(V_end / V_start) ** (1 / years) - 1`, with
+years measured in calendar time (days / 365.25), not observation counts.
+
+**Annualisation.** Volatility scales by √252 for daily and √12 for monthly
+returns. This assumes no autocorrelation, which is roughly true for monthly
+index returns but not for Shiller's averaged prices (Q6) — another reason not
+to use those for risk metrics.
+
+**Sharpe ratio**: mean excess return over the 3-month T-bill, divided by the
+standard deviation of excess returns, annualised. Reported from 1934, when
+`TB3MS` begins. Earlier periods get no Sharpe ratio rather than an invented
+risk-free rate.
+
+**Sortino ratio**: mean excess return over the T-bill divided by downside
+deviation, where downside deviation is the root-mean-square of
+`min(excess return, 0)` over *all* periods (not only the negative ones). The
+second convention is common and inflates the ratio; we will state which one
+we use on every display.
+
+## 2. Overlapping windows and honest inference
+
+Rolling returns ("the 20-year return starting every month since 1928") reuse
+the same data many times. 1,000 overlapping 20-year windows contain roughly
+five independent observations. Treating them as 1,000 data points produces
+confidence that does not exist.
+
+Rules:
+- Every rolling-window statistic is reported with the **number of
+  non-overlapping windows** alongside the overlapping count.
+- Means of overlapping-window returns use **Newey–West (HAC)** standard errors
+  with lag ≥ window length, or a **moving block bootstrap** with block length
+  ≥ window length.
+- "Probability of a positive return over *h* years" is reported as an
+  empirical frequency with a block-bootstrap interval, and the text says
+  plainly that long horizons rest on few independent periods.
+
+**As implemented in M2.** Rolling returns are indexed by start month. The
+interval on the share of positive windows is a 90% *circular* block bootstrap
+of monthly returns (block length = horizon, 2,000 resamples, fixed seed).
+The mean calendar-year return gets a t-interval, which is appropriate because
+calendar years don't overlap. No interval is attached to means of overlapping
+windows; they are reported as descriptive statistics only. Code:
+`analytics/rolling.py`, `analytics/inference.py`.
+
+## 3. Drawdowns and crash episodes (M3)
+
+**Drawdown** at *t* = `level_t / max(level_0..t) - 1`, computed on daily data
+from 1928. Computed separately for price, total-return and real total-return
+series, because they tell different recovery stories.
+
+**Episode**: from a running peak, through the trough, to the first close that
+regains the prior peak. An episode is classified by its maximum depth:
+
+| Class | Max decline from peak |
+|-------|-----------------------|
+| Pullback | 5% to < 10% |
+| Correction | 10% to < 20% |
+| Bear market | 20% to < 30% |
+| Severe bear market | ≥ 30% |
+
+These thresholds are conventions, not natural categories; results for other
+thresholds will be available in the code.
+
+**Avoiding the two classic errors:**
+- *Overlapping events.* A 35% decline also crosses 5%, 10% and 20%. Each
+  episode produces at most **one event per threshold**, dated on the first
+  close at or below that threshold. A new event at the same threshold requires
+  a new peak first.
+- *Look-ahead in event dating.* Forward returns are measured from the
+  **threshold-crossing date**, which an investor could have observed, never
+  from the trough, which is only known afterwards. Trough-based numbers may be
+  shown for description but will be labelled as hindsight.
+
+**Survivorship and censoring.** Episodes are detected algorithmically from the
+full series, so the study is not limited to famous crashes. An episode that
+has not yet recovered is **right-censored**: it is kept, and recovery times
+are summarised with a Kaplan–Meier estimate rather than by dropping
+unrecovered cases (which would bias recovery times downward).
+
+**Forward returns** after a threshold event (1, 3, 5 years) are compared with
+the unconditional distribution of forward returns over the same horizons and
+period, using a block bootstrap for the difference. Event counts for the
+deeper thresholds will be small (likely a dozen or so), and results will be
+presented with that in mind.
+
+## 4. Seasonality and calendar effects (M4)
+
+Calendar patterns are the area most prone to data mining, so the bar is
+deliberately high.
+
+- Effects examined: month of year, quarter, day of week (1953+ only, Q2),
+  turn of month, presidential-cycle year.
+- Statistics per bucket: mean, median, hit rate, volatility, count.
+- Tests: Kruskal–Wallis across all buckets; per-bucket Welch t-test against
+  all other buckets; binomial test for hit rates.
+- **Multiple comparisons**: 12 months × several metrics will produce
+  "significant" results by chance. p-values are adjusted with
+  Benjamini–Hochberg, and both raw and adjusted values are shown.
+- **Stability**: every effect is re-estimated on the first and second halves of
+  the sample and by sub-period. An effect that flips sign is reported as such.
+- **Presidential cycle**: there are only ~24 full cycles since 1928. A power
+  calculation will be shown alongside the results so readers can see how
+  large an effect would need to be to be detectable at all.
+- Findings are written as "historically observed, statistically
+  distinguishable / not distinguishable from noise", never as trading advice.
+
+## 5. Macroeconomic analysis (M5)
+
+- Relationships are studied two ways, kept clearly apart:
+  1. *Contemporaneous* (how markets behaved during high inflation) — uses the
+     reference period of the data.
+  2. *Predictive* (does today's known inflation predict next year's return) —
+     uses lagged, publication-aware values only.
+- Regressions of forward returns on lagged macro variables use HAC standard
+  errors appropriate to the overlap of the forward window. Out-of-sample R²
+  against the historical-mean forecast (Campbell–Thompson) is reported, since
+  in-sample R² for return prediction is famously optimistic.
+- **Regimes** (inflation × growth):
+  - Inflation: year-over-year CPI-U change.
+  - Growth: year-over-year real GDP (1947+); `INDPRO` as a monthly proxy back
+    to 1920, reported separately.
+  - High/low split: in descriptive work, the full-sample median (labelled as
+    such). In predictive work, an expanding-window median, so a regime label
+    at *t* uses only data up to *t*.
+- Recessions (`USREC`) are used only to describe market behaviour in and
+  around recessions, never as a predictor (NBER dates are announced months
+  later).
+- Every finding in this section is phrased as association. Where a causal
+  story exists in the literature it may be cited, but not claimed from our
+  regressions.
+
+## 6. Machine learning (M6)
+
+**Tasks** (subject to your choice at M6): sign of next-month return;
+probability of a ≥10% drawdown within the next 6 or 12 months; next-month
+realised volatility; regime clustering.
+
+**Validation**: expanding-window walk-forward, refit at fixed intervals (e.g.
+yearly), with a **purge/embargo gap equal to the label horizon** so that a
+12-month-ahead label never straddles the train/test boundary.
+Hyperparameters are chosen inside each training window only.
+
+**Features** are lagged by their publication lag (Q14) and use no information
+after the decision date. A leakage test (see Architecture) guards this.
+
+**Baselines every model must beat:**
+- Classification: historical base rate (expanding mean) and "always up".
+- Volatility: last month's realised volatility, EWMA, and GARCH(1,1).
+- Returns: the expanding historical mean.
+
+**Metrics**: ROC-AUC, PR-AUC, Brier score, log loss and calibration curves for
+classifiers; precision/recall at decision thresholds chosen in-sample;
+QLIKE and RMSE for volatility; Diebold–Mariano tests for forecast
+comparisons. Confidence intervals on metrics via block bootstrap.
+
+**Clustering** (K-Means, possibly a Gaussian HMM if justified): fit on
+standardised, lagged features. Cluster labels are checked for stability across
+refits; unstable regimes will be reported as unstable.
+
+The expected result, based on the literature, is that monthly direction is
+barely predictable and volatility is quite predictable. The report will say
+whichever turns out to be true in our data.
+
+## 7. Backtesting (M7)
+
+- **Data**: daily total-return index for the equity leg (see D6), T-bill
+  return for cash.
+- **Execution**: a signal computed from the close on day *t* changes the
+  position at the close of day *t+1*. Opens are unreliable before 1962 (Q1),
+  so next-close execution is used throughout for consistency.
+- **Costs**: a per-trade cost in basis points of traded value (default 5 bps,
+  with sensitivity at 0, 10 and 25 bps). No taxes, leverage or shorting in the
+  base case; taxes are discussed qualitatively.
+- **Comparability**: all strategies run on identical date ranges. Results are
+  shown for the full period and for sub-periods (by decade and by regime).
+- **Dollar-cost averaging vs lump sum**: evaluated across *every* possible
+  start month, not one chosen window. Cash waiting to be invested earns the
+  T-bill rate, otherwise DCA is unfairly penalised.
+- **Buy the dip**: cash is held (earning T-bills) until a drawdown threshold is
+  hit. The opportunity cost of waiting is part of the result.
+- **Parameter honesty**: for strategies with parameters (MA lengths, momentum
+  look-backs, dip thresholds), the full grid of results is shown, not the best
+  cell. Where useful, the deflated Sharpe ratio is reported to account for
+  the number of variants tried.

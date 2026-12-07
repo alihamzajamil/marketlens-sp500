@@ -1,0 +1,347 @@
+"""Milestone 2: historical performance tables and figures.
+
+    uv run python scripts/run_m2_analysis.py
+
+Reads data/processed/ and writes:
+    reports/findings/m2_tables.md   every table quoted in the findings report
+    reports/figures/m2_*.png        static figures
+    data/results/m2/*.csv           the same tables, unformatted, for later use
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import pandas as pd  # noqa: E402
+
+from marketlens import markdown as md  # noqa: E402
+from marketlens.analytics import performance as perf  # noqa: E402
+from marketlens.analytics.risk import drawdown  # noqa: E402
+from marketlens.analytics.rolling import rolling_cagr  # noqa: E402
+from marketlens.config import Paths  # noqa: E402
+from marketlens.data import ProcessedData, load_processed  # noqa: E402
+from marketlens.quality.checks import find_isolated_reversals  # noqa: E402
+from marketlens.viz import static  # noqa: E402
+
+log = logging.getLogger("m2")
+
+HORIZONS = [1, 3, 5, 10, 20]
+GROWTH_START_YEARS = [1928, 1950, 1970, 1980, 1990, 2000, 2010]
+N_BOOT = 2000
+
+# Windows used to label the deepest declines on the drawdown chart. The trough
+# itself is found from the data; these only say where to look.
+EPISODES = [
+    ("1929-09-01", "1933-12-31", "1929-32"),
+    ("1973-01-01", "1975-06-30", "1973-74"),
+    ("2000-03-01", "2003-03-31", "2000-02"),
+    ("2007-10-01", "2009-06-30", "2007-09"),
+    ("2020-02-01", "2020-04-30", "2020"),
+]
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    paths = Paths.default()
+    data = load_processed(paths)
+    figures_dir = paths.reports / "figures"
+    results_dir = paths.root / "data" / "results" / "m2"
+    results_dir.mkdir(parents=True, exist_ok=True)
+
+    primary = perf.primary_period(data.monthly)
+    extended = perf.extended_period(data.monthly)
+    log.info("Primary period %s, extended %s", primary.label, extended.label)
+
+    tables = {
+        "headline_primary": perf.headline_table(data, primary),
+        "headline_extended": perf.headline_table(data, extended, include_risk=False),
+        "drawdowns": perf.drawdown_table(data, primary),
+        "decades": perf.decade_table(data, primary.end),
+        "calendar_years": perf.calendar_years(data, primary),
+        "horizons_total": perf.horizon_table(data, primary, HORIZONS, "total", N_BOOT),
+        "horizons_real": perf.horizon_table(data, primary, HORIZONS, "real", N_BOOT),
+        "horizons_real_extended": perf.horizon_table(data, extended, [10, 20], "real", N_BOOT),
+        "frequency": perf.frequency_table(data, primary),
+        "growth": perf.growth_table(data, GROWTH_START_YEARS, primary.end),
+    }
+    daily_price = data.daily.loc[: primary.end, "price_return"]
+    tables["extreme_days"] = perf.extremes(daily_price, 10)
+    tables["extreme_months"] = perf.extremes(
+        data.monthly.loc[primary.start : primary.end, "total_return"].iloc[1:], 5
+    )
+    tables["extreme_years_real"] = perf.extremes(tables["calendar_years"]["real"], 5)
+
+    for name, frame in tables.items():
+        frame.to_csv(results_dir / f"{name}.csv")
+
+    suspects = find_isolated_reversals(data.daily["close"])
+    (paths.reports / "findings").mkdir(parents=True, exist_ok=True)
+    (paths.reports / "findings" / "m2_tables.md").write_text(
+        render_tables(tables, primary, extended, data.build["snapshot_id"], suspects)
+    )
+    write_figures(data, tables, primary, extended, figures_dir)
+    log.info("Wrote tables, CSVs and figures")
+
+
+def render_tables(
+    tables: dict[str, pd.DataFrame],
+    primary: perf.Period,
+    extended: perf.Period,
+    snapshot_id: str,
+    suspects: pd.DatetimeIndex,
+) -> str:
+    pct1, pct2, sgn = md.pct(1), md.pct(2), md.pct(1, signed=True)
+    horizon_formats = {
+        **dict.fromkeys(["worst", "p10", "median", "mean", "p90", "best"], pct1),
+        **dict.fromkeys(
+            ["share_positive", "share_positive_ci_low", "share_positive_ci_high"], pct1
+        ),
+        "worst_start": md.date("%Y-%m"),
+        "best_start": md.date("%Y-%m"),
+    }
+
+    def headline(frame: pd.DataFrame) -> str:
+        formatted = frame.copy().astype(object)
+        for metric in frame.index:
+            if "ratio" in metric:
+                fmt = md.num(2)
+            elif metric in {"Growth multiple", "Calendar years"}:
+                fmt = md.num(0)
+            else:
+                fmt = pct2
+            formatted.loc[metric] = [fmt(v) for v in frame.loc[metric]]
+        formatted.index.name = "metric"
+        return md.table(formatted)
+
+    suspect_note = ", ".join(f"{d:%Y-%m-%d}" for d in suspects)
+    extreme_formats = {
+        "best": sgn,
+        "worst": sgn,
+        "best_date": md.date(),
+        "worst_date": md.date(),
+    }
+    sections = [
+        "# Milestone 2 tables",
+        "",
+        "Generated by `scripts/run_m2_analysis.py` from processed snapshot "
+        f"`{snapshot_id}`. Do not edit by hand.",
+        "",
+        f"- **Primary period:** {primary.label}. Month-end closes; all risk measures use it.",
+        f"- **Extended period:** {extended.label}. Includes Shiller monthly-average prices "
+        "before 1928, so only long-horizon return statistics are shown for it.",
+        "- Returns are decimals shown as percentages. *Total* includes reinvested "
+        "dividends; *real* is total return deflated by CPI-U. No fees or taxes.",
+        "",
+        "## 1. Headline statistics, primary period",
+        "",
+        "Sharpe and Sortino ratios use monthly excess returns over 3-month T-bills "
+        "from February 1934 (when T-bill data begins). They are not shown for real returns.",
+        "",
+        headline(tables["headline_primary"]),
+        "",
+        "## 2. Headline statistics, extended period (1871 onward)",
+        "",
+        headline(tables["headline_extended"]),
+        "",
+        "## 3. Maximum drawdowns",
+        "",
+        md.table(
+            tables["drawdowns"],
+            {
+                "depth": pct1,
+                "peak": md.date(),
+                "trough": md.date(),
+                "recovery": md.date(),
+                "years_peak_to_recovery": md.num(1),
+            },
+        ),
+        "",
+        "## 4. Performance by decade",
+        "",
+        "Each decade runs from the December before it to the December that ends it. "
+        "`basis` is `averaged` where returns use Shiller monthly-average prices, `mixed` "
+        "for the 1920s (averages until 1927, closes after). The 2020s are incomplete. "
+        "Volatility and drawdown use monthly total-return data.",
+        "",
+        md.table(
+            tables["decades"],
+            {
+                "from": md.date("%Y-%m"),
+                "to": md.date("%Y-%m"),
+                **dict.fromkeys(
+                    [
+                        "price_cagr",
+                        "total_cagr",
+                        "real_cagr",
+                        "inflation",
+                        "dividend_contribution",
+                    ],
+                    sgn,
+                ),
+                "volatility": pct1,
+                "max_drawdown": pct1,
+                "best_year": sgn,
+                "worst_year": sgn,
+            },
+        ),
+        "",
+        "## 5. Rolling holding periods, nominal total return",
+        "",
+        "Annualised return for every start month. `independent_windows` is the number "
+        "of non-overlapping windows the history contains. The interval on "
+        "`share_positive` is a 90% circular block bootstrap (block length = horizon, "
+        f"{N_BOOT:,} resamples).",
+        "",
+        md.table(tables["horizons_total"], horizon_formats),
+        "",
+        "## 6. Rolling holding periods, real total return",
+        "",
+        md.table(tables["horizons_real"], horizon_formats),
+        "",
+        "### Real total return, extended period (long horizons only)",
+        "",
+        md.table(tables["horizons_real_extended"], horizon_formats),
+        "",
+        "## 7. How often returns were positive",
+        "",
+        md.table(
+            tables["frequency"],
+            {"share_positive": pct1, "average_gain": sgn, "average_loss": sgn},
+        ),
+        "",
+        "## 8. Hypothetical growth of $10,000",
+        "",
+        "Invested at the start of each year, held to the end of the primary period. "
+        "Real values are in start-year dollars. Hypothetical: no fees, taxes or costs.",
+        "",
+        md.table(
+            tables["growth"],
+            {
+                "start": str,
+                **dict.fromkeys(["price_value", "total_value", "real_value"], md.num(0)),
+                **dict.fromkeys(["price_cagr", "total_cagr", "real_cagr"], pct1),
+            },
+        ),
+        "",
+        "## 9. Best and worst days (price return)",
+        "",
+        f"Dates flagged by the data quality check as probable bad closes: {suspect_note}. "
+        "They are left in the data unchanged; treat them with suspicion here.",
+        "",
+        md.table(tables["extreme_days"], extreme_formats),
+        "",
+        "## 10. Best and worst months (total return)",
+        "",
+        md.table(
+            tables["extreme_months"],
+            {**extreme_formats, "best_date": md.date("%Y-%m"), "worst_date": md.date("%Y-%m")},
+        ),
+        "",
+        "## 11. Best and worst calendar years (real total return)",
+        "",
+        md.table(
+            tables["extreme_years_real"],
+            {"best": sgn, "worst": sgn, "best_date": str, "worst_date": str},
+        ),
+        "",
+        "## 12. Calendar-year returns",
+        "",
+        md.table(
+            tables["calendar_years"],
+            {"year": str, **dict.fromkeys(["price", "total", "real", "inflation"], sgn)},
+        ),
+        "",
+    ]
+    return "\n".join(sections)
+
+
+def write_figures(
+    data: ProcessedData,
+    tables: dict[str, pd.DataFrame],
+    primary: perf.Period,
+    extended: perf.Period,
+    directory: Path,
+) -> None:
+    levels = data.monthly.loc[primary.start : primary.end, ["price", "tr_index", "real_tr_index"]]
+    levels.columns = ["price", "total", "real"]
+    static.save(
+        static.growth_of_one_dollar(
+            levels,
+            f"Growth of $1, {primary.label} (log scale)",
+            "Month-end values. Real is in December 1927 dollars. Hypothetical; no fees or taxes.",
+        ),
+        directory / "m2_growth_of_one_dollar.png",
+    )
+
+    underwater = drawdown(data.daily.loc[: primary.end, "tr_index"])
+    labelled = [(underwater.loc[s:e].idxmin(), text) for s, e, text in EPISODES]
+    static.save(
+        static.underwater(
+            underwater,
+            labelled,
+            "Decline from previous peak, total return (daily)",
+            "Nominal total-return index including dividends. "
+            "Depth labelled at each episode's trough.",
+        ),
+        directory / "m2_drawdown_total_return.png",
+    )
+
+    static.save(
+        static.calendar_year_bars(
+            tables["calendar_years"]["real"],
+            "Calendar-year real total return",
+            "Total return deflated by CPI-U, December to December.",
+        ),
+        directory / "m2_calendar_year_real_returns.png",
+    )
+
+    static.save(
+        static.horizon_ranges(
+            {"total": tables["horizons_total"], "real": tables["horizons_real"]},
+            "Annualised return by holding period, every start month since 1928",
+            "Thin line: worst to best window. Bar: 10th to 90th percentile. Dot and label: median.",
+        ),
+        directory / "m2_horizon_ranges.png",
+    )
+
+    static.save(
+        static.share_positive(
+            {"total": tables["horizons_total"], "real": tables["horizons_real"]},
+            "Share of holding periods that ended with a gain",
+            "Whiskers: 90% block-bootstrap interval. Long horizons rest on few independent "
+            "periods (4 non-overlapping 20-year windows since 1928).",
+        ),
+        directory / "m2_share_positive_by_horizon.png",
+    )
+
+    static.save(
+        static.decade_bars(
+            tables["decades"],
+            "real_cagr",
+            "Real total return by decade (annualised)",
+            "Hatched: decades built on Shiller monthly-average prices. "
+            "Faded: the 2020s are incomplete.",
+        ),
+        directory / "m2_decade_real_returns.png",
+    )
+
+    real_levels = data.monthly.loc[extended.start : extended.end, "real_tr_index"]
+    static.save(
+        static.rolling_line(
+            rolling_cagr(real_levels, 10),
+            pd.Timestamp("1927-12-31"),
+            "Rolling 10-year real total return (annualised), 1871 onward",
+            "Shaded region uses monthly-average prices; "
+            "the line is plotted at each window's start.",
+        ),
+        directory / "m2_rolling_10y_real.png",
+    )
+
+
+if __name__ == "__main__":
+    main()

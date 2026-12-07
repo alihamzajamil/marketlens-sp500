@@ -1,0 +1,143 @@
+{
+  "snapshot_id": "20261207T070637Z",
+  "created_at": "2026-12-07T07:06:37+00:00",
+  "complete": true,
+  "files": [
+    {
+      "source": "yahoo",
+      "path": "yahoo/sp500_price.csv",
+      "url": "yfinance 1.8.0: Ticker('^GSPC').history(start='1927-01-01', interval='1d', auto_adjust=False)",
+      "retrieved_at": "2026-12-07T07:06:41+00:00",
+      "sha256": "defc024288e49de5412df9489f58bada6117ac3f48e745c1f0d66144f9622f73",
+      "size_bytes": 3036556
+    },
+    {
+      "source": "yahoo",
+      "path": "yahoo/sp500_tr.csv",
+      "url": "yfinance 1.8.0: Ticker('^SP500TR').history(start='1927-01-01', interval='1d', auto_adjust=False)",
+      "retrieved_at": "2026-12-07T07:06:42+00:00",
+      "sha256": "b3c59fd6f6974170216baa60f65ffb8b48db42b494e4614325b858b15c713c06",
+      "size_bytes": 1101623
+    },
+    {
+      "source": "fred",
+      "path": "fred/CPIAUCNS.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS",
+      "retrieved_at": "2026-12-07T07:06:43+00:00",
+      "sha256": "0e1fc35d62c4b76698418b4e6a8f259ca23407a52bf3f5971597afe0388cadfc",
+      "size_bytes": 25112
+    },
+    {
+      "source": "fred",
+      "path": "fred/CPIAUCSL.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL",
+      "retrieved_at": "2026-12-07T07:06:43+00:00",
+      "sha256": "c9be2d4909ffd28d91f07df5d113151b0fe7ba602144ee6fd453d3bc8426efde",
+      "size_bytes": 17782
+    },
+    {
+      "source": "fred",
+      "path": "fred/UNRATE.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE",
+      "retrieved_at": "2026-12-07T07:06:43+00:00",
+      "sha256": "2e01edb288c3e74a52da35706133d763ec6b488b56d5edb51a0ef57fa01e7754",
+      "size_bytes": 14241
+    },
+    {
+      "source": "fred",
+      "path": "fred/FEDFUNDS.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=FEDFUNDS",
+      "retrieved_at": "2026-12-07T07:06:44+00:00",
+      "sha256": "7e5e2231b51b81124cf04ec3b8bb9c0fa789fa61a18d0de72560683ab8c02849",
+      "size_bytes": 13991
+    },
+    {
+      "source": "fred",
+      "path": "fred/TB3MS.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=TB3MS",
+      "retrieved_at": "2026-12-07T07:06:44+00:00",
+      "sha256": "276cea746442ecdea400333337901c0c566676a3b8e1626db2f6700ab2932f91",
+      "size_bytes": 17897
+    },
+    {
+      "source": "fred",
+      "path": "fred/GS10.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GS10",
+      "retrieved_at": "2026-12-07T07:06:44+00:00",
+      "sha256": "8c689104d326b3d239b5cfd4af2c6e6843aee6f8cb50d9476447a0adeaf8157a",
+      "size_bytes": 14238
+    },
+    {
+      "source": "fred",
+      "path": "fred/INDPRO.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=INDPRO",
+      "retrieved_at": "2026-12-07T07:06:45+00:00",
+      "sha256": "a21151ab655b27472b4f1d0a0ff5d6f72d85f99334ca2b9527cc4d6629465554",
+      "size_bytes": 24442
+    },
+    {
+      "source": "fred",
+      "path": "fred/USREC.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=USREC",
+      "retrieved_at": "2026-12-07T07:06:45+00:00",
+      "sha256": "30b9e2eab8edc85be57f44080107f65f21b48efc05cb74a81066f4efa8bf0b2c",
+      "size_bytes": 26855
+    },
+    {
+      "source": "fred",
+      "path": "fred/GDPC1.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPC1",
+      "retrieved_at": "2026-12-07T07:06:45+00:00",
+      "sha256": "594247814923b76d0e9bc868d8e4f8c7fe67c7353cb6f98230c031690c23f6aa",
+      "size_bytes": 6548
+    },
+    {
+      "source": "fred",
+      "path": "fred/DTB3.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3",
+      "retrieved_at": "2026-12-07T07:06:46+00:00",
+      "sha256": "886eef06395922acdadd204e220c49e14e2cd205fb4e65bed08f7f57870ac545",
+      "size_bytes": 301913
+    },
+    {
+      "source": "fred",
+      "path": "fred/DGS10.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10",
+      "retrieved_at": "2026-12-07T07:06:46+00:00",
+      "sha256": "fc579c07790b8fd35d773ef004fc1de6234b2c4a781d1dd86f36f320ae271f0b",
+      "size_bytes": 269627
+    },
+    {
+      "source": "fred",
+      "path": "fred/T10Y2Y.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y",
+      "retrieved_at": "2026-12-07T07:06:46+00:00",
+      "sha256": "bfbde6023804e57cb10dbf0f076f5f5f0e59e163cd24dc9f82786c42bbd4a13a",
+      "size_bytes": 210717
+    },
+    {
+      "source": "fred",
+      "path": "fred/VIXCLS.csv",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS",
+      "retrieved_at": "2026-12-07T07:06:46+00:00",
+      "sha256": "6d9787e8045a1e36c8c5a7cea62fd1f52b86f181146f93603893de729b1b94ac",
+      "size_bytes": 162207
+    },
+    {
+      "source": "cboe",
+      "path": "cboe/VIX_History.csv",
+      "url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "retrieved_at": "2026-12-07T07:06:47+00:00",
+      "sha256": "768a06929407201bd6e943863f641ff3572bce7ef07453bd6728ef6bc95cb0c6",
+      "size_bytes": 475624
+    },
+    {
+      "source": "shiller",
+      "path": "shiller/ie_data.xls",
+      "url": "https://img1.wsimg.com/blobby/go/e5e77e0b-59d1-44d9-ab25-4763ac982e53/downloads/0d0587e6-7cac-4f90-aca1-314aab25f4ae/ie_data.xls?ver=1796408277969",
+      "retrieved_at": "2026-12-07T07:06:49+00:00",
+      "sha256": "fff204626299078fb5ddfa31272739579de493f8e8a68efdf2ebcdc33578f447",
+      "size_bytes": 1666560
+    }
+  ]
+}

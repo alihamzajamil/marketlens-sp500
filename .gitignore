@@ -1,0 +1,23 @@
+# Environments
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# Secrets
+.env
+
+# Data: raw downloads and derived files are rebuilt from snapshots.
+# Manifests are kept so a snapshot can be identified and re-fetched.
+# Snapshot contents are ignored, each snapshot's manifest is kept.
+data/raw/*/*
+!data/raw/*/manifest.json
+data/interim/
+data/processed/
+data/results/
+
+.DS_Store
