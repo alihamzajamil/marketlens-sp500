@@ -13,7 +13,7 @@ and an explicit approval before the next one starts.
 | 5 | Macroeconomic analysis | Approved 2026-12-08 |
 | 6 | Machine learning and predictive analytics | Approved 2026-12-08 |
 | 7 | Strategy backtesting | Approved 2026-12-08 |
-| 8 | Streamlit dashboard | Not started |
+| 8 | Streamlit dashboard | Built 2026-12-08, awaiting approval |
 | 9 | Testing, documentation, deployment | Not started |
 
 ## Milestone outlines

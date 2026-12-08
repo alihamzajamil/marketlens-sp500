@@ -94,6 +94,7 @@ marketlens/
 ├── src/marketlens/
 │   ├── config.py             loads sources.toml, resolves paths
 │   ├── data.py               loads the processed tables (both macro alignments) for analysis
+│   ├── results.py            reads the precomputed tables in data/results/ (dashboard)
 │   ├── markdown.py           table rendering for generated reports
 │   ├── pipeline.py           snapshot -> interim -> processed -> report
 │   ├── ingest/               snapshot.py (immutable storage), download.py (all sources)
@@ -107,7 +108,7 @@ marketlens/
 │   ├── backtest/             engine (daily accounting, costs, cash), strategies, metrics,
 │   │                         accumulation (lump sum, instalments, dips), studies (M7)
 │   └── viz/                  static.py (Matplotlib report figures), interactive.py (Plotly HTML)
-├── app/                      Streamlit entry point and pages
+├── app/                      Streamlit: streamlit_app.py, common.py, sections/ (one per page)
 └── tests/
     ├── unit/                 formulas against hand-computed fixtures
     ├── integration/          synthetic snapshot → processed, plus real-snapshot checks

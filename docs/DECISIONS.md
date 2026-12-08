@@ -355,3 +355,26 @@ years gives p = 0.02; the shifted test gives p = 0.12.
   check.
 - **Taxes are discussed, not modelled.** They depend on the investor and
   the account; the report explains which way they would move the results.
+
+### D27. Dashboard structure and what it may compute
+**Status:** Proposed with M8
+
+- **Eight sections, one per research question:** Overview, Returns and risk
+  (M2), Crashes and recovery (M3), Calendar effects (M4), The economy (M5),
+  Forecasts (M6), Timing strategies (M7), Lump sum or instalments (M7).
+  Streamlit's `st.navigation` with one file per section in `app/sections/`.
+- **The app reads, it does not estimate.** Tables come from
+  `data/results/` through `marketlens.results.load_result` (Parquet, or CSV
+  for M2, which wrote CSV only). The only calculations in the app are
+  presentational: rebasing an index to a chosen start for the growth chart,
+  filtering rows, and scaling to percentages. Charts that a filter cannot
+  express (e.g. instalment ratios for other settings) show the setting the
+  scripts saved rather than recomputing.
+- **Missing results are a warning, not a crash.** A section whose tables
+  have not been generated says which script to run.
+- **Every section ends with the same block:** caveats, sources, the
+  snapshot id and build date, the disclaimer, and the full written findings
+  in an expander.
+- **Figures live in `viz/interactive.py`**, so the dashboard and the HTML
+  reports share builders (D21). Six were added for M8: growth, calendar-year
+  bars, holding-period ranges, bucket bars, calibration and risk-return.

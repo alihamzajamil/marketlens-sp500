@@ -5,7 +5,7 @@ drawdowns and recoveries, calendar effects, macroeconomic context, predictive
 modelling and strategy backtests. The aim is evidence that holds up to
 scrutiny, not a dashboard of every available metric.
 
-**Status:** Milestones 0–7 approved. Milestone 8 (Streamlit dashboard) not started.
+**Status:** Milestones 0–7 approved. Milestone 8 (Streamlit dashboard) built, awaiting approval.
 
 ## Documents
 
@@ -122,6 +122,20 @@ findings are in
 the robustness checks (sub-periods, execution timing, look-back windows,
 suspect closes, start decades) in `notebooks/07_backtesting.ipynb`. Results
 are before taxes and are historical simulations, not recommendations.
+
+## Dashboard (M8)
+
+```bash
+uv sync --all-extras                          # includes Streamlit
+uv run streamlit run app/streamlit_app.py     # http://localhost:8501
+```
+
+Eight sections: overview, returns and risk, crashes and recovery, calendar
+effects, the economy, forecasts, timing strategies, and lump sum or
+instalments. The app reads `data/processed/` and `data/results/` only, so
+run `build_data.py` and the M2-M7 scripts first; a section whose results are
+missing says which script to run. Each section has filters, notes on how to
+read every chart, its caveats and sources, and the full written findings.
 
 ## Disclaimer
 

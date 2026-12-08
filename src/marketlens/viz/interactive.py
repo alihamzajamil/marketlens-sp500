@@ -478,15 +478,20 @@ FORECAST_LINES = {
 
 
 def probability_explorer(
-    predictions: pd.DataFrame, models: list[str], detail: str, title: str
+    predictions: pd.DataFrame, models: list[str], detail: str | None, title: str
 ) -> go.Figure:
     """Forecast probabilities by month; hover shows the forecasts and what happened.
 
     ``detail`` names a column with the realised quantity behind the label
-    (for drawdowns, the worst fall over the next 12 months).
+    (for drawdowns, the worst fall over the next 12 months); None leaves it out.
     """
     happened = predictions["outcome"].map({1.0: "yes", 0.0: "no"}).fillna("not known yet")
-    worst = predictions[detail].map(lambda v: "" if pd.isna(v) else f"{v:.1%}")
+    if detail is None:
+        worst = pd.Series("", index=predictions.index)
+        detail_line = ""
+    else:
+        worst = predictions[detail].map(lambda v: "" if pd.isna(v) else f"{v:.1%}")
+        detail_line = "<br>worst fall: %{customdata[1]}"
     figure = go.Figure()
     for name in ["base_rate", *models]:
         figure.add_trace(
@@ -499,7 +504,8 @@ def probability_explorer(
                 customdata=np.stack([happened, worst], axis=1),
                 hovertemplate=(
                     "%{x|%b %Y}: %{y:.0%}<br>happened: %{customdata[0]}"
-                    "<br>worst fall: %{customdata[1]}<extra>%{fullData.name}</extra>"
+                    + detail_line
+                    + "<extra>%{fullData.name}</extra>"
                 ),
             )
         )
@@ -564,4 +570,200 @@ def ratio_explorer(table: pd.DataFrame, title: str, ylabel: str) -> go.Figure:
     figure.add_hline(y=1.0, line_color=TEXT_MUTED, line_width=1)
     figure.update_yaxes(title_text=ylabel)
     figure.update_layout(height=440, showlegend=False)
+    return _style(figure, title)
+
+
+# ---------------------------------------------------------------------------
+# Dashboard figures (M8). Each takes a precomputed table and only draws it.
+# ---------------------------------------------------------------------------
+
+
+def growth_explorer(
+    levels: pd.DataFrame, start: pd.Timestamp, amount: float, title: str
+) -> go.Figure:
+    """Value of ``amount`` invested at ``start``, one line per index column, log scale.
+
+    ``levels`` holds index levels (columns named like ``SERIES_LABELS`` keys);
+    each is rebased to its first value on or after ``start``.
+    """
+    window = levels.loc[start:].dropna(how="all")
+    figure = go.Figure()
+    for name in window.columns:
+        series = window[name].dropna()
+        if series.empty:
+            continue
+        value = amount * series / series.iloc[0]
+        figure.add_trace(
+            go.Scatter(
+                x=value.index,
+                y=value,
+                mode="lines",
+                name=SERIES_LABELS.get(name, name),
+                line={"color": SERIES_COLORS.get(name, TEXT), "width": 1.8},
+                hovertemplate="%{x|%b %Y}: $%{y:,.0f}<extra>%{fullData.name}</extra>",
+            )
+        )
+    figure.update_yaxes(
+        type="log", dtick=1, tickprefix="$", tickformat=",.0f", title_text="Value (log)"
+    )
+    figure.update_layout(height=480, hovermode="x unified")
+    return _style(figure, title)
+
+
+def annual_bars(values: pd.Series, title: str, ylabel: str) -> go.Figure:
+    """One bar per year, gains blue and losses red."""
+    figure = go.Figure(
+        go.Bar(
+            x=values.index,
+            y=values,
+            marker_color=np.where(values >= 0, SERIES_COLORS["total"], LOSS).tolist(),
+            hovertemplate="%{x}: %{y:.1%}<extra></extra>",
+        )
+    )
+    figure.update_yaxes(tickformat=".0%", title_text=ylabel, zeroline=True)
+    figure.update_layout(height=420, showlegend=False, bargap=0.15)
+    return _style(figure, title)
+
+
+def horizon_ranges(table: pd.DataFrame, title: str) -> go.Figure:
+    """Annualised return by holding period: 10th-90th percentile bar, median, worst and best.
+
+    ``table`` is an M2 horizons table (``horizon_years``, ``p10``, ``median``,
+    ``p90``, ``worst``, ``best``, ``share_positive``).
+    """
+    labels = [f"{h:g} yr" for h in table["horizon_years"]]
+    figure = go.Figure()
+    figure.add_trace(
+        go.Bar(
+            x=labels,
+            y=table["p90"] - table["p10"],
+            base=table["p10"],
+            marker_color="rgba(37, 125, 224, 0.30)",
+            name="10th to 90th percentile",
+            customdata=np.column_stack([table["p10"], table["p90"], table["share_positive"]]),
+            hovertemplate=(
+                "%{x}: 80% of periods between %{customdata[0]:.1%} and %{customdata[1]:.1%}"
+                "<br>positive in %{customdata[2]:.0%} of periods<extra></extra>"
+            ),
+        )
+    )
+    for column, symbol, color, name in (
+        ("median", "line-ew-open", TEXT, "median"),
+        ("worst", "triangle-down", LOSS, "worst"),
+        ("best", "triangle-up", SERIES_COLORS["total"], "best"),
+    ):
+        figure.add_trace(
+            go.Scatter(
+                x=labels,
+                y=table[column],
+                mode="markers",
+                name=name,
+                marker={
+                    "symbol": symbol,
+                    "size": 14 if column == "median" else 9,
+                    "color": color,
+                    "line": {"width": 3 if column == "median" else 0, "color": color},
+                },
+                hovertemplate="%{x} " + name + ": %{y:.1%} a year<extra></extra>",
+            )
+        )
+    figure.add_hline(y=0, line_color=TEXT_MUTED, line_width=1)
+    figure.update_yaxes(tickformat=".0%", title_text="Annualised return")
+    figure.update_layout(height=460)
+    return _style(figure, title)
+
+
+def bucket_bars(
+    values: pd.Series, flagged: pd.Series, title: str, ylabel: str, tickformat: str = ".1%"
+) -> go.Figure:
+    """Average per bucket; ``flagged`` buckets (e.g. significant after adjustment) drawn dark."""
+    colors = np.where(flagged.reindex(values.index).fillna(False), TEXT, "#b3b3b3")
+    figure = go.Figure(
+        go.Bar(
+            x=[str(i) for i in values.index],
+            y=values,
+            marker_color=colors.tolist(),
+            hovertemplate="%{x}: %{y:" + tickformat + "}<extra></extra>",
+        )
+    )
+    figure.update_yaxes(tickformat=tickformat, title_text=ylabel, zeroline=True)
+    figure.update_layout(height=400, showlegend=False)
+    return _style(figure, title)
+
+
+def calibration_explorer(table: pd.DataFrame, title: str) -> go.Figure:
+    """Observed rate against mean forecast per bin, one line per forecast; diagonal = perfect.
+
+    ``table`` has columns ``forecast``, ``mean_forecast``, ``observed_rate``, ``months``.
+    """
+    figure = go.Figure()
+    low = float(min(table["mean_forecast"].min(), table["observed_rate"].min()))
+    high = float(max(table["mean_forecast"].max(), table["observed_rate"].max()))
+    figure.add_trace(
+        go.Scatter(
+            x=[low, high],
+            y=[low, high],
+            mode="lines",
+            line={"color": GRID, "width": 2, "dash": "dash"},
+            name="perfectly calibrated",
+            hoverinfo="skip",
+        )
+    )
+    for name, group in table.groupby("forecast", sort=False):
+        figure.add_trace(
+            go.Scatter(
+                x=group["mean_forecast"],
+                y=group["observed_rate"],
+                mode="lines+markers",
+                name=str(name).replace("_", " "),
+                line={"color": FORECAST_LINES.get(str(name), TEXT), "width": 1.6},
+                customdata=group["months"],
+                hovertemplate=(
+                    "forecast %{x:.0%} -> happened %{y:.0%}<br>%{customdata} months"
+                    "<extra>%{fullData.name}</extra>"
+                ),
+            )
+        )
+    figure.update_xaxes(tickformat=".0%", title_text="Average forecast in the bin")
+    figure.update_yaxes(tickformat=".0%", title_text="Share of months it happened")
+    figure.update_layout(height=440)
+    return _style(figure, title)
+
+
+def risk_return_explorer(grid: pd.DataFrame, colors: dict[str, str], title: str) -> go.Figure:
+    """Volatility against CAGR, one marker per strategy, coloured by family.
+
+    ``grid`` holds one row per strategy (one cost level) with the M7 grid columns.
+    """
+    figure = go.Figure()
+    for family, group in grid.groupby("family", sort=False):
+        figure.add_trace(
+            go.Scatter(
+                x=group["volatility"],
+                y=group["cagr"],
+                mode="markers",
+                name=str(family),
+                marker={
+                    "color": colors.get(str(family), TEXT),
+                    "size": np.where(group["headline"], 14, 9).tolist(),
+                    "line": {"color": "white", "width": 1},
+                },
+                customdata=np.column_stack(
+                    [
+                        group["strategy"],
+                        group["sharpe"],
+                        group["max_drawdown"],
+                        group["time_in_market"],
+                    ]
+                ),
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>CAGR %{y:.1%}, volatility %{x:.1%}"
+                    "<br>Sharpe %{customdata[1]:.2f}, worst drawdown %{customdata[2]:.0%}"
+                    "<br>invested %{customdata[3]:.0%} of the time<extra></extra>"
+                ),
+            )
+        )
+    figure.update_xaxes(tickformat=".0%", title_text="Annualised volatility")
+    figure.update_yaxes(tickformat=".1%", title_text="CAGR")
+    figure.update_layout(height=460)
     return _style(figure, title)
