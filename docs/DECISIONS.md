@@ -274,7 +274,7 @@ years gives p = 0.02; the shifted test gives p = 0.12.
 
 
 ### D24. Macro analysis: timing, regimes and out-of-sample testing
-**Status:** Proposed with M5
+**Status:** Accepted with M5
 
 - **Two alignments.** Contemporaneous questions use macro values dated by the
   period they describe; predictive questions use values dated by when they
@@ -299,3 +299,31 @@ years gives p = 0.02; the shifted test gives p = 0.12.
   not reported as predictability.
 - **NBER recessions are descriptive only.** Recession dates are announced
   months or years after the fact, so they never enter a predictor.
+
+### D25. M6 modelling choices: boosting library, validation and scope
+**Status:** Accepted with M6
+
+- **scikit-learn's histogram gradient boosting instead of XGBoost.** XGBoost
+  cannot load on this Mac without the OpenMP runtime (`libomp`), and the
+  install was not completed. `HistGradientBoostingClassifier` and
+  `HistGradientBoostingRegressor` implement the same kind of model (binned,
+  depth-limited boosted trees) and need no system library. With a few
+  hundred training rows the two should give very similar results.
+  Switching later means changing two lines in
+  `models/experiments.py`.
+- **Yearly refits, purge equal to the horizon, tuning inside the window.**
+  Refitting every month would add little and cost twelve times as much. The
+  60-month validation window is short. M6 found that it makes the chosen
+  hyperparameters unstable, and the limitations document says so.
+- **A common first test month (January 1975) for every task.** It gives
+  about 20 years of training data at the start, and every model and baseline
+  is scored on the same months.
+- **Baselines are part of the result.** A model is reported as useful only if
+  it beats the relevant baseline out of sample. For volatility, the
+  benchmark is GARCH, not only last month's value.
+- **Three K-Means regimes, descriptive only.** Two and three clusters are
+  stable; four or more are not. The regimes use full-sample
+  standardisation, so they are not used as a feature anywhere.
+- **D7 stays at option (a)** for M6: latest-vintage FRED data with
+  publication lags. First-release vintages would remove a small bias in the
+  models' favour; they need a FRED API key.

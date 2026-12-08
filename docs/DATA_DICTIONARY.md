@@ -201,3 +201,29 @@ CSV). Unless a column says otherwise:
 | `vix_forecast` | (one row) | month-end VIX against next month's realised volatility: means, `share_vix_above_realized`, `correlation`, `slope`, `slope_p`, `r_squared` |
 | `vix_bands` | VIX band | `months`, `mean_realized_next_month`, `mean_excess_next_12m`, `share_excess_next_12m_positive` |
 | `predictive` | predictor × horizon (1, 12 months) | `first_month`, `observations`, in-sample `slope` with HAC `slope_p`, `r_squared`, `slope_p_nonoverlapping` (12-month only), `oos_first_month`, `oos_r2` (Campbell-Thompson), `clark_west_p` and `clark_west_p_adjusted` (across all rows) |
+
+## Derived results: M6 machine learning
+
+Written by `scripts/run_m6_analysis.py` to `data/results/m6/` (Parquet and
+CSV). Dates are decision month-ends. Forecasts dated *t* use only
+information known at *t*, and outcomes describe what came after *t*.
+Probabilities and rates are decimals.
+
+| Table | One row per | Contents |
+|-------|-------------|----------|
+| `features` | month from 1953-04 | the 15 model features (see `FEATURE_LABELS` in `models/features.py`): log returns, log realised volatilities, `drawdown` below the all-time high, `trend_10m`, `cape_lagged` (log), and as-published `inflation`, `unemployment_change`, `tbill`, `tbill_change`, `term_spread`, `ip_growth` (percent or points) |
+| `labels` | month from 1928-01 | `excess_next_month` (total return over the T-bill), `up` (1 if positive), `worst_12m` (lowest daily close in the next 12 months relative to today's, minus 1), `drawdown` (1 if `worst_12m` ≤ -10%), `log_volatility_next` |
+| `predictions_up`, `predictions_drawdown` | test month from 1975-01 | `outcome` (missing where not yet known), `base_rate`, `logistic`, `boosting` (forecast probabilities), `threshold` (training base rate at the refit, used for flagging); drawdown also has `worst_12m` |
+| `predictions_volatility` | test month | `realized` next-month volatility and the forecasts `last_month`, `ewma`, `garch`, `linear`, `boosting` (annualised) |
+| `scores_up`, `scores_drawdown` | forecast | `auc`, `pr_auc`, `brier`, `log_loss`, `brier_skill` (against the base rate), `accuracy` (forecast > 50%), flagging scores `share_flagged`, `precision`, `recall`, `rate_when_not_flagged`, and 90% bootstrap bounds `auc_low/high`, `brier_skill_low/high`. Row `majority_outcome` gives the accuracy of always predicting the more common outcome |
+| `scores_*_by_period` | half of the test period (and model) | the same scores within 1975-2000 and 2001-2026 |
+| `scores_volatility` | forecast | `qlike` with bootstrap bounds, `rmse_log`, `r2_log`, `mean_ratio` (forecast / realised) |
+| `comparisons` | model × benchmark | Diebold-Mariano test: `mean_improvement` (benchmark loss minus model loss), `dm_statistic`, `dm_p`, `dm_p_adjusted` (BH across all rows) |
+| `calibration` | task × forecast × bin (1-5) | `mean_forecast`, `observed_rate`, `months` in five equal-sized bins |
+| `refits` | task × model family × refit | `trained_through` (last training month), `training_months`, `chosen` hyperparameters, `validation_loss`, `validation_error_variance`, `training_mean` |
+| `coefficients_up`, `coefficients_drawdown` | refit | logistic coefficients on standardised features |
+| `cluster_labels` | month from 1953-04 | `cluster` (1-3, numbered by average inflation) and its `name` |
+| `cluster_silhouettes` | number of clusters (2-6) | average silhouette |
+| `cluster_stability` | number of clusters (2-5) | adjusted Rand index: `seeds_min` across random starts, `to_YYYY` for a fit on data to that year |
+| `cluster_profile` | regime | months, share of time, number of `spells`, and the average of each clustering feature |
+| `cluster_outcomes` | regime | next month's excess return (annualised group statistics as in M5's `regimes_realtime`), `mean_volatility_next`, `share_drawdown_12m` |

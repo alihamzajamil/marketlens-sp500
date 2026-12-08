@@ -10,8 +10,8 @@ and an explicit approval before the next one starts.
 | 2 | EDA and historical performance | Approved 2026-12-07 |
 | 3 | Crashes and recovery | Approved 2026-12-07 |
 | 4 | Seasonality and calendar effects | Approved 2026-12-07 |
-| 5 | Macroeconomic analysis | **Awaiting approval** |
-| 6 | Machine learning and predictive analytics | Not started |
+| 5 | Macroeconomic analysis | Approved 2026-12-08 |
+| 6 | Machine learning and predictive analytics | Approved 2026-12-08 |
 | 7 | Strategy backtesting | Not started |
 | 8 | Streamlit dashboard | Not started |
 | 9 | Testing, documentation, deployment | Not started |
@@ -58,11 +58,13 @@ environment, documentation set, deployment instructions.
 
 ## Open items carried forward
 
-- D7: decide on an ALFRED (FRED) API key at M6.
+- D7: ALFRED first-release vintages. M6 ran on the latest vintage with
+  publication lags (option a); still open if you want first-release data.
 - Ken French market returns as an independent check on 1928–1987 total
   returns: not added. In M2 the constructed series was checked against
   well-documented decade returns and drawdown dates instead. Still available
   if a second source is wanted.
-- Before M6: XGBoost installs but cannot load on this Mac until the OpenMP
-  runtime is present (`brew install libomp`). Everything else in the stack
-  imports cleanly.
+- XGBoost installs but cannot load on this Mac until the OpenMP runtime is
+  present (`brew install libomp`). M6 used scikit-learn's histogram gradient
+  boosting instead (D25); XGBoost stays in the `ml` extra in case it is
+  wanted later.

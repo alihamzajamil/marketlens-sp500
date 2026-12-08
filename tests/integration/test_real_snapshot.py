@@ -16,6 +16,8 @@ from marketlens.analytics.macro_effects import recession_table
 from marketlens.config import Paths
 from marketlens.data import ProcessedData
 from marketlens.ingest.snapshot import list_complete_snapshots
+from marketlens.models.features import build_features
+from marketlens.models.labels import build_labels
 from marketlens.pipeline import build
 
 pytestmark = pytest.mark.snapshot
@@ -155,3 +157,23 @@ def test_recessions_since_1928_match_nber(processed):
     assert f"{table['start'].iloc[0]:%Y-%m}" == "1929-09"
     assert [f"{d:%Y-%m}" for d in table["start"].iloc[-2:]] == ["2008-01", "2020-03"]
     assert f"{table['end'].iloc[-2]:%Y-%m}" == "2009-06"
+
+
+def test_model_features_and_labels_on_known_dates(processed):
+    features = build_features(
+        processed["market_daily"], processed["market_monthly"], processed["macro_monthly_available"]
+    )
+    labels = build_labels(
+        processed["market_daily"], processed["market_monthly"], processed["macro_monthly"]
+    )
+    # The 10-year yield, and so the term spread, starts in April 1953.
+    assert f"{features.index[0]:%Y-%m}" == "1953-04"
+    assert not features.isna().any().any()
+    # A 10% fall followed August 1987 (the October crash), October 2007 and
+    # December 2019 (March 2020), and did not follow June 1995 or June 2017.
+    drawdown = labels["drawdown"]
+    for month in ["1987-08-31", "2007-10-31", "2019-12-31"]:
+        assert drawdown[month] == 1.0
+    for month in ["1995-06-30", "2017-06-30"]:
+        assert drawdown[month] == 0.0
+    assert labels.loc["2007-10-31", "worst_12m"] == pytest.approx(-0.44, abs=0.01)

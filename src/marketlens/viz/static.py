@@ -835,3 +835,170 @@ def oos_r2_dots(table: pd.DataFrame, title: str, note: str) -> Figure:
     axes.set_title(title)
     _note(figure, note)
     return figure
+
+
+# M6 forecasts: the reference forecast is grey so the models stand out
+# against it; models take the first two series hues.
+FORECAST_COLORS = {
+    "base_rate": TEXT_MUTED,
+    "logistic": SERIES_COLORS["total"],
+    "linear": SERIES_COLORS["total"],
+    "boosting": SERIES_COLORS["real"],
+    "garch": SERIES_COLORS["price"],
+    "ewma": "#8c8c8c",
+    "last_month": "#b3b3b3",
+    "realized": TEXT,
+}
+
+
+@_styled
+def skill_intervals(table: pd.DataFrame, title: str, xlabel: str, note: str) -> Figure:
+    """One row per forecast: a point estimate with its 90% interval, against zero.
+
+    ``table`` has ``label``, ``estimate``, ``low``, ``high`` and ``family``
+    (which sets the colour).
+    """
+    figure, axes = _new(height=0.45 * len(table) + 1.3)
+    y = np.arange(len(table))[::-1]
+    for position, row in zip(y, table.to_dict("records"), strict=True):
+        color = FORECAST_COLORS[row["family"]]
+        axes.plot([row["low"], row["high"]], [position, position], color=color, linewidth=1.6)
+        axes.plot(row["estimate"], position, "o", markersize=6, color=color)
+    axes.axvline(0, color=TEXT_MUTED, linewidth=0.9)
+    axes.set_yticks(y, table["label"])
+    axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.set_xlabel(xlabel)
+    axes.grid(axis="y", visible=False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def calibration_panels(panels: dict[str, dict[str, pd.DataFrame]], title: str, note: str) -> Figure:
+    """Observed frequency against the average forecast, one panel per task.
+
+    ``panels`` maps a panel title to {forecast name: calibration table}.
+    Points on the diagonal are well calibrated.
+    """
+    figure, axes_row = plt.subplots(1, len(panels), figsize=(8.0, 3.8))
+    for axes, (panel_title, tables) in zip(np.atleast_1d(axes_row), panels.items(), strict=True):
+        top = 0.0
+        for name, frame in tables.items():
+            axes.plot(
+                frame["mean_forecast"],
+                frame["observed_rate"],
+                "o-",
+                color=FORECAST_COLORS[name],
+                markersize=4.5,
+                linewidth=1.2,
+                label=name.replace("_", " "),
+            )
+            top = max(top, float(frame[["mean_forecast", "observed_rate"]].max().max()))
+        top = min(1.0, top * 1.1)
+        axes.plot([0, top], [0, top], color=GRID, linewidth=1.2, zorder=0)
+        axes.set_xlim(0, top)
+        axes.set_ylim(0, top)
+        axes.set_aspect("equal")
+        axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+        axes.set_xlabel("Average forecast")
+        axes.set_title(panel_title, fontsize=9, loc="left")
+    np.atleast_1d(axes_row)[0].set_ylabel("How often it happened")
+    np.atleast_1d(axes_row)[0].legend(loc="upper left", fontsize=7.5)
+    figure.suptitle(title, x=0.01, ha="left", fontsize=11, fontweight="bold", color=TEXT, y=1.02)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def probability_timeline(
+    predictions: pd.DataFrame, models: list[str], title: str, note: str
+) -> Figure:
+    """Forecast probabilities over time; months the event followed are shaded."""
+    figure, axes = _new(height=3.6)
+    happened = predictions["outcome"] == 1
+    runs = (happened != happened.shift()).cumsum()[happened]
+    for _, run in runs.groupby(runs):
+        start, end = run.index[0], run.index[-1] + pd.offsets.MonthEnd(1)
+        axes.axvspan(start, end, color=GRID, linewidth=0)
+    for name in ["base_rate", *models]:
+        axes.plot(
+            predictions.index,
+            predictions[name],
+            color=FORECAST_COLORS[name],
+            linewidth=1.0 if name == "base_rate" else 1.2,
+            label=name.replace("_", " "),
+        )
+    axes.set_ylim(0, 1)
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.set_ylabel("Forecast probability")
+    axes.legend(loc="upper left", ncol=len(models) + 1, fontsize=8)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def volatility_forecasts(
+    predictions: pd.DataFrame, forecasts: list[str], title: str, note: str
+) -> Figure:
+    """Realised volatility (thin, dark) and forecasts on a log scale."""
+    figure, axes = _new(height=3.6)
+    axes.plot(
+        predictions.index,
+        predictions["realized"],
+        color=FORECAST_COLORS["realized"],
+        linewidth=0.7,
+        label="realised",
+    )
+    for name in forecasts:
+        axes.plot(
+            predictions.index,
+            predictions[name],
+            color=FORECAST_COLORS[name],
+            linewidth=1.2,
+            label=name,
+        )
+    axes.set_yscale("log")
+    axes.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+    axes.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0%}"))
+    axes.set_ylabel("Annualised volatility (log scale)")
+    axes.legend(loc="upper left", ncol=len(forecasts) + 1, fontsize=8)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def coefficient_heatmap(
+    coefficients: pd.DataFrame, title: str, note: str, limit: float | None = None
+) -> Figure:
+    """Standardised coefficients: one row per feature, one column per refit year.
+
+    ``limit`` caps the colour scale, so that a few extreme refits do not wash
+    out the rest; values beyond it take the end colour.
+    """
+    values = coefficients.T.to_numpy(dtype=float)
+    limit = limit or float(np.nanmax(np.abs(values)))
+    figure, axes = _new(width=8.0, height=0.28 * len(coefficients.columns) + 1.4)
+    image = axes.imshow(
+        np.clip(values, -limit, limit),
+        aspect="auto",
+        cmap=_diverging(),
+        norm=TwoSlopeNorm(vmin=-limit, vcenter=0.0, vmax=limit),
+        interpolation="nearest",
+    )
+    years = [f"{date:%Y}" for date in coefficients.index]
+    step = 5
+    axes.set_xticks(range(0, len(years), step), years[::step])
+    axes.set_yticks(range(len(coefficients.columns)), list(coefficients.columns))
+    axes.tick_params(length=0)
+    axes.grid(False)
+    for spine in axes.spines.values():
+        spine.set_visible(False)
+    colorbar = figure.colorbar(image, ax=axes, fraction=0.025, pad=0.01)
+    colorbar.outline.set_visible(False)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure

@@ -264,6 +264,54 @@ The expected result, based on the literature, is that monthly direction is
 barely predictable and volatility is quite predictable. The report will say
 whichever turns out to be true in our data.
 
+**As implemented in M6** (D25).
+- Tasks:
+  - next month's total return above the T-bill;
+  - a daily close at least 10% below the decision-date close within 12
+    months (6 months as a check);
+  - next month's realised volatility (log);
+  - K-Means regimes.
+- Features: 15 per month from April 1953, listed in `models/features.py`.
+  Economic values are as published; CAPE is lagged six months for Shiller's
+  earnings delay.
+- Walk-forward from January 1975:
+  - refit each January;
+  - training on decision dates up to the refit minus the label horizon;
+  - hyperparameters chosen by log loss (classifiers) or mean squared error
+    (volatility) on the last 60 training months, with the same purge
+    between those and the rows fitted.
+- Models:
+  - logistic or ridge regression on standardised features;
+  - gradient-boosted trees (scikit-learn `HistGradientBoosting*`), depth 2-3,
+    at least 40 months per leaf.
+- Volatility models forecast log volatility. Their variance forecast is
+  exp(2m + 2s²), using the validation error variance s², so that QLIKE
+  compares like with like.
+- Baselines:
+  - the expanding base rate of completed outcomes (the "always up" rule
+    enters through accuracy only);
+  - for volatility: last month's realised volatility, EWMA (lambda 0.94)
+    and GARCH(1,1) on daily returns. GARCH is refitted each January on data
+    up to the previous month-end and updated daily within the year.
+- Scores:
+  - Brier skill against the base rate, AUC, PR-AUC, log loss, calibration
+    in five equal bins;
+  - precision and recall when the forecast exceeds the training base rate;
+  - QLIKE, plus RMSE and R² on log volatility.
+- Uncertainty and comparisons:
+  - intervals from a circular block bootstrap (12-month blocks; 24 for the
+    12-month label);
+  - Diebold-Mariano tests with Newey-West errors, BH-adjusted across all
+    ten comparisons.
+- Clustering:
+  - seven standardised features (full sample, descriptive only);
+  - the number of clusters set by silhouette and by stability: adjusted Rand
+    index across ten random starts, and across refits on data ending in
+    1975, 1985, 1995, 2005 and 2015.
+- Leakage tests: features, GARCH forecasts and walk-forward predictions are
+  unchanged when every input after a cut-off is scrambled.
+- Code: `src/marketlens/models/`.
+
 ## 7. Backtesting (M7)
 
 - **Data**: daily total-return index for the equity leg (see D6), T-bill

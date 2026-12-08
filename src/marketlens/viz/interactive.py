@@ -465,3 +465,63 @@ def event_paths_explorer(paths: pd.DataFrame, title: str) -> go.Figure:
     )
     figure.update_layout(height=500, showlegend=False)
     return _style(figure, title)
+
+
+FORECAST_LINES = {
+    "base_rate": TEXT_MUTED,
+    "logistic": SERIES_COLORS["total"],
+    "linear": SERIES_COLORS["total"],
+    "boosting": SERIES_COLORS["real"],
+    "garch": SERIES_COLORS["price"],
+    "realized": TEXT,
+}
+
+
+def probability_explorer(
+    predictions: pd.DataFrame, models: list[str], detail: str, title: str
+) -> go.Figure:
+    """Forecast probabilities by month; hover shows the forecasts and what happened.
+
+    ``detail`` names a column with the realised quantity behind the label
+    (for drawdowns, the worst fall over the next 12 months).
+    """
+    happened = predictions["outcome"].map({1.0: "yes", 0.0: "no"}).fillna("not known yet")
+    worst = predictions[detail].map(lambda v: "" if pd.isna(v) else f"{v:.1%}")
+    figure = go.Figure()
+    for name in ["base_rate", *models]:
+        figure.add_trace(
+            go.Scatter(
+                x=predictions.index,
+                y=predictions[name],
+                mode="lines",
+                name=name.replace("_", " "),
+                line={"color": FORECAST_LINES[name], "width": 1.0 if name == "base_rate" else 1.5},
+                customdata=np.stack([happened, worst], axis=1),
+                hovertemplate=(
+                    "%{x|%b %Y}: %{y:.0%}<br>happened: %{customdata[0]}"
+                    "<br>worst fall: %{customdata[1]}<extra>%{fullData.name}</extra>"
+                ),
+            )
+        )
+    figure.update_yaxes(range=[0, 1], tickformat=".0%", title_text="Forecast probability")
+    figure.update_layout(height=460, hovermode="x unified")
+    return _style(figure, title)
+
+
+def volatility_explorer(predictions: pd.DataFrame, forecasts: list[str], title: str) -> go.Figure:
+    """Realised volatility and forecasts by month, log scale."""
+    figure = go.Figure()
+    for name in ["realized", *forecasts]:
+        figure.add_trace(
+            go.Scatter(
+                x=predictions.index,
+                y=predictions[name],
+                mode="lines",
+                name="realised" if name == "realized" else name,
+                line={"color": FORECAST_LINES[name], "width": 0.8 if name == "realized" else 1.5},
+                hovertemplate="%{x|%b %Y}: %{y:.1%}<extra>%{fullData.name}</extra>",
+            )
+        )
+    figure.update_yaxes(type="log", tickformat=".0%", title_text="Annualised volatility (log)")
+    figure.update_layout(height=460, hovermode="x unified")
+    return _style(figure, title)

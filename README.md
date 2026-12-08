@@ -5,7 +5,7 @@ drawdowns and recoveries, calendar effects, macroeconomic context, predictive
 modelling and strategy backtests. The aim is evidence that holds up to
 scrutiny, not a dashboard of every available metric.
 
-**Status:** Milestones 0–4 approved. Milestone 5 (macroeconomic analysis) complete, awaiting approval.
+**Status:** Milestones 0–6 approved. Milestone 7 (strategy backtesting) not started.
 
 ## Documents
 
@@ -13,6 +13,7 @@ scrutiny, not a dashboard of every available metric.
 - [Dataset inventory](docs/DATASET_INVENTORY.md): sources, observed coverage, known data issues
 - [Methodology](docs/METHODOLOGY.md): how each research question will be answered
 - [Data dictionary](docs/DATA_DICTIONARY.md): every processed column
+- [Model limitations](docs/MODEL_LIMITATIONS.md): what the M6 models can and cannot be used for
 - [Decisions](docs/DECISIONS.md): technical decisions and open questions
 - [Roadmap](docs/ROADMAP.md): milestone status
 
@@ -88,6 +89,21 @@ result tables to `data/results/m5/`. The findings are in
 robustness checks (sub-periods, training windows, alternative growth measure)
 are in `notebooks/05_macro.ipynb`. Every relationship reported there is an
 association; none of it establishes cause.
+
+## Machine learning (M6)
+
+```bash
+uv sync --all-extras                        # scikit-learn and arch
+uv run python scripts/run_m6_analysis.py    # about 3 minutes
+```
+
+This writes `reports/findings/m6_tables.md`, static figures in
+`reports/figures/m6_*.png`, interactive HTML in `reports/figures/interactive/`
+and every forecast, score and refit to `data/results/m6/`. The findings are in
+[`reports/findings/M6_machine_learning.md`](reports/findings/M6_machine_learning.md),
+the robustness checks in `notebooks/06_machine_learning.ipynb`, and the
+models' limits in [`docs/MODEL_LIMITATIONS.md`](docs/MODEL_LIMITATIONS.md).
+The forecasts are research output, not trading signals.
 
 ## Disclaimer
 

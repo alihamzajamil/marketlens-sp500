@@ -71,8 +71,8 @@ def main() -> None:
     tables["predictive"], _ = me.predictive_regressions(data)
 
     for name, frame in tables.items():
-        # A plain 0..n row number carries no information, so leave it out of the CSV.
-        keep_index = not isinstance(frame.index, pd.RangeIndex)
+        # An unnamed 0..n row number carries no information, so leave it out of the CSV.
+        keep_index = frame.index.name is not None or not isinstance(frame.index, pd.RangeIndex)
         frame.to_csv(results_dir / f"{name}.csv", index=keep_index)
         frame.rename(columns=str).to_parquet(results_dir / f"{name}.parquet")
 
