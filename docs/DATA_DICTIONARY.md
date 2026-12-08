@@ -227,3 +227,25 @@ Probabilities and rates are decimals.
 | `cluster_stability` | number of clusters (2-5) | adjusted Rand index: `seeds_min` across random starts, `to_YYYY` for a fit on data to that year |
 | `cluster_profile` | regime | months, share of time, number of `spells`, and the average of each clustering feature |
 | `cluster_outcomes` | regime | next month's excess return (annualised group statistics as in M5's `regimes_realtime`), `mean_volatility_next`, `share_drawdown_12m` |
+
+## Derived results: M7 backtesting
+
+Written by `scripts/run_m7_analysis.py` to `data/results/m7/` (Parquet and
+CSV). Returns, rates and shares are decimals; Sharpe ratios are annualised.
+Strategy names are short labels (`200-day average`, `12-month momentum`, ...);
+`buy and hold` is the benchmark.
+
+| Table | One row per | Contents |
+|-------|-------------|----------|
+| `grid` | strategy × cost (0, 5, 10, 25 bps) | `family`, `headline` (setting fixed in advance), `cagr`, `real_cagr`, `volatility`, `sharpe`, `sortino`, `max_drawdown`, `worst_12m`, `time_in_market` (average equity weight), `trades_per_year`, `turnover_per_year` (sum of absolute weight changes), `final_wealth` (from 1.0) |
+| `monthly_wealth` | month-end from 1934-01 | wealth of every strategy at 5 bps, starting at 1.0 |
+| `versus_buy_and_hold` | strategy | `sharpe_difference` (rule minus buy-and-hold) with 90% bootstrap bounds `difference_low/high`, `difference_p`, `difference_p_adjusted` (BH across variants), `return_difference` (12 x mean monthly gap) |
+| `deflated_sharpe` | (one row) | `best_variant`, `variants_tried`, `buy_and_hold_sharpe`, `observed_sharpe_annual`, `hurdle_annual`, `deflated_sharpe` (probability) |
+| `by_decade` | decade | compound annual return of buy-and-hold and each headline rule |
+| `by_recession`, `by_regime` | strategy × state | `months`, `annual_mean` (12 x mean monthly return), `annual_volatility`, `time_in_market` |
+| `forecast_summary` | strategy, from 1975-01 | as `grid`, for the two M6 forecast rules, buy-and-hold and the headline rules at 5 bps |
+| `forecast_versus_buy_and_hold` | strategy | as `versus_buy_and_hold`, from 1975-01 |
+| `instalments` | instalments (6, 12, 24) × horizon (12-240 months) | `starts`, `first_start`, `last_start`, `share_lump_sum_ahead`, `median_ratio`, `mean_ratio`, `ratio_p10`, `ratio_p90` (ratio = instalment wealth / lump-sum wealth) |
+| `instalments_detail` | start month-end | `lump_sum`, `instalments` (wealth per 1.0 invested), `ratio`, for 12 instalments over 120 months |
+| `dips` | fall reference × dip (5-30%) × horizon (36, 120 months) | as `instalments`, plus `share_never_bought` and `median_days_waited` (trading days) |
+| `dips_detail` | start month-end | `lump_sum`, `dip_strategy`, `bought`, `days_waited`, `ratio`, for a 10% fall since the start over 120 months |

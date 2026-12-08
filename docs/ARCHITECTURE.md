@@ -86,11 +86,11 @@ marketlens/
 │   ├── processed/            aligned analysis panels
 │   └── results/              precomputed model/backtest outputs for the app
 ├── docs/                     architecture, inventory, methodology, decisions
-├── notebooks/                one per research milestone, narrative only (02_ to 06_)
+├── notebooks/                one per research milestone, narrative only (02_ to 07_)
 ├── reports/
 │   ├── figures/
 │   └── findings/             written research findings per milestone
-├── scripts/                  thin CLIs: build_data (M1), run_m2 to run_m6_analysis; later runners
+├── scripts/                  thin CLIs: build_data (M1), run_m2 to run_m7_analysis; later runners
 ├── src/marketlens/
 │   ├── config.py             loads sources.toml, resolves paths
 │   ├── data.py               loads the processed tables (both macro alignments) for analysis
@@ -104,7 +104,8 @@ marketlens/
 │   │                         macro, macro_effects (M5)
 │   ├── models/               features, labels, walkforward, baselines, evaluation,
 │   │                         clustering, experiments (M6)
-│   ├── backtest/             engine, strategies, cost model
+│   ├── backtest/             engine (daily accounting, costs, cash), strategies, metrics,
+│   │                         accumulation (lump sum, instalments, dips), studies (M7)
 │   └── viz/                  static.py (Matplotlib report figures), interactive.py (Plotly HTML)
 ├── app/                      Streamlit entry point and pages
 └── tests/
@@ -128,9 +129,10 @@ Module boundaries, in brief:
 
 I am deliberately not creating abstract base classes for "data sources" or
 "strategies" up front. The four downloaders are short functions in one module,
-sharing the snapshot writer; that is simpler than a plugin hierarchy. A strategy will be a function from a price
-frame to a target-weight series; if that stops being enough, M7 is the place
-to revisit it.
+sharing the snapshot writer; that is simpler than a plugin hierarchy. A
+strategy is a function from market series to a target-weight series, with
+NaN meaning "no instruction"; the engine alone handles timing, drift and
+costs. M7 did not need anything more general.
 
 ## Testing and validation standards
 

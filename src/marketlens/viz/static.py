@@ -1002,3 +1002,182 @@ def coefficient_heatmap(
     axes.set_title(title)
     _note(figure, note)
     return figure
+
+
+# M7 strategy families take the categorical slots in fixed order; the
+# benchmark is drawn in the text colour so every rule reads against it.
+FAMILY_COLORS = {
+    "buy and hold": TEXT,
+    "moving average (daily)": SERIES_COLORS["total"],
+    "moving average (monthly)": SERIES_COLORS["real"],
+    "momentum": SERIES_COLORS["price"],
+    "volatility target": "#f2a600",
+}
+
+
+@_styled
+def strategy_growth(
+    levels: pd.DataFrame, families: dict[str, str], title: str, note: str
+) -> Figure:
+    """Log-scale growth of $1 per strategy, each labelled at its end value."""
+    figure, axes = _new(height=4.4)
+    ends = []
+    for name in levels.columns:
+        series = levels[name].dropna()
+        is_benchmark = families[name] == "buy and hold"
+        axes.plot(
+            series.index,
+            series,
+            color=FAMILY_COLORS[families[name]],
+            linewidth=LINE_WIDTH if is_benchmark else 1.1,
+            label=name,
+        )
+        ends.append((float(series.iloc[-1]), name))
+    axes.set_yscale("log")
+    axes.yaxis.set_major_locator(LogLocator(base=10))
+    axes.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"${v:,.0f}"))
+    axes.legend(loc="upper left", fontsize=7.5)
+    axes.set_ylabel("Value of $1 invested (log scale)")
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def risk_return_grid(
+    table: pd.DataFrame, x: str, y: str, xlabel: str, ylabel: str, title: str, note: str
+) -> Figure:
+    """Every strategy variant as a point; headline settings labelled, others unlabelled.
+
+    ``table`` has ``strategy``, ``family``, ``headline`` and the two columns.
+    """
+    figure, axes = _new(width=7.2, height=4.6)
+    for family, part in table.groupby("family", sort=False):
+        axes.scatter(
+            part[x],
+            part[y],
+            s=[60 if h else 26 for h in part["headline"]],
+            color=FAMILY_COLORS[str(family)],
+            edgecolor="white",
+            linewidth=1.5,
+            label=str(family),
+            zorder=3,
+        )
+    for row in table[table["headline"]].to_dict("records"):
+        label = "buy and hold" if row["family"] == "buy and hold" else row["strategy"]
+        axes.annotate(
+            label,
+            xy=(row[x], row[y]),
+            xytext=(6, 4),
+            textcoords="offset points",
+            fontsize=7.5,
+            color=TEXT,
+            bbox={
+                "boxstyle": "round,pad=0.15",
+                "facecolor": "white",
+                "edgecolor": "none",
+                "alpha": 0.8,
+            },
+        )
+    axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=1))
+    axes.set_xlabel(xlabel)
+    axes.set_ylabel(ylabel)
+    axes.legend(loc="lower left", fontsize=7.5)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def cost_lines(
+    table: pd.DataFrame, families: dict[str, str], dashed: list[str], title: str, note: str
+) -> Figure:
+    """Compound annual return against the cost per trade, one line per strategy.
+
+    ``table`` is strategies x cost levels (basis points). Strategies in
+    ``dashed`` share a family colour with another line and are drawn dashed.
+    """
+    figure, axes = _new(width=7.2, height=4.2)
+    costs = [float(c) for c in table.columns]
+    for name, row in table.iterrows():
+        family = families[str(name)]
+        axes.plot(
+            costs,
+            row.to_numpy(),
+            "o--" if name in dashed else "o-",
+            color=FAMILY_COLORS[family],
+            linewidth=LINE_WIDTH if family == "buy and hold" else 1.2,
+            markersize=4,
+            label=str(name),
+        )
+    axes.set_xticks(costs, [f"{c:g} bps" for c in costs])
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.set_xlabel("Cost per trade (basis points of the value traded)")
+    axes.set_ylabel("Compound annual return")
+    axes.legend(loc="lower left", fontsize=7.5)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def ratio_by_start(ratio: pd.Series, title: str, ylabel: str, note: str) -> Figure:
+    """A wealth ratio by start month, against 1 (no difference); below 1 shaded as a loss."""
+    figure, axes = _new(height=3.6)
+    values = ratio.to_numpy()
+    axes.fill_between(
+        ratio.index,
+        values,
+        1.0,
+        where=values < 1,
+        color=LOSS,
+        alpha=0.25,
+        linewidth=0,
+        interpolate=True,
+    )
+    axes.fill_between(
+        ratio.index,
+        values,
+        1.0,
+        where=values >= 1,
+        color=GAIN,
+        alpha=0.25,
+        linewidth=0,
+        interpolate=True,
+    )
+    axes.plot(ratio.index, values, color=TEXT, linewidth=0.8)
+    axes.axhline(1.0, color=TEXT_MUTED, linewidth=0.9)
+    axes.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.2f}"))
+    axes.set_ylabel(ylabel)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure
+
+
+@_styled
+def dip_outcomes(table: pd.DataFrame, title: str, note: str) -> Figure:
+    """Share of start months where buying at once beat waiting, by dip size and horizon."""
+    figure, axes = _new(width=7.2, height=3.6)
+    for horizon, filled in ((120, True), (36, False)):
+        part = table[table["horizon_months"] == horizon]
+        axes.plot(
+            part["dip"],
+            part["share_lump_sum_ahead"],
+            "o-",
+            color=GAIN,
+            markerfacecolor=GAIN if filled else "white",
+            linewidth=1.2,
+            markersize=6,
+            label=f"held {horizon // 12} years",
+        )
+    axes.axhline(0.5, color=TEXT_MUTED, linewidth=0.9)
+    axes.set_ylim(0.3, 0.8)
+    axes.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.yaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+    axes.set_xlabel("Fall waited for, from the highest close since starting to wait")
+    axes.set_ylabel("Starts where investing at once won")
+    axes.legend(loc="upper left", fontsize=8)
+    axes.set_title(title)
+    _note(figure, note)
+    return figure

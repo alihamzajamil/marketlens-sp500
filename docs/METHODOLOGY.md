@@ -333,3 +333,42 @@ whichever turns out to be true in our data.
   look-backs, dip thresholds), the full grid of results is shown, not the best
   cell. Where useful, the deflated Sharpe ratio is reported to account for
   the number of variants tried.
+
+**As implemented in M7** (D26).
+- Period: close of 31 January 1934, the first month with a T-bill rate, to
+  the last complete month. Every rule and buy-and-hold use the same days.
+- Cash: the month's T-bill return (previous month's 3-month rate / 12),
+  spread evenly over the month's trading days.
+- Engine: daily. A target weight set at close *t* is reached at close
+  *t+1*, at a cost of cost x |change in weight|. Between trades the weight
+  drifts with relative returns. No shorting or leverage.
+- Rules, with the headline setting in bold, fixed before any result was
+  seen:
+  - price above its 50/100/150/**200**-day average, checked daily;
+  - month-end price above its 6/8/**10**/12-month average;
+  - 3/6/9/**12**-month total return above T-bills (absolute momentum),
+    checked monthly;
+  - equity weight = 10/**15**/20% / annualised volatility of the last 63
+    daily returns, capped at 1, reset monthly.
+  Signals use the price index; returns use the total-return index.
+- Forecast rules, from January 1975, on the M6 logistic forecasts: in the
+  market when P(beat T-bills next month) > 50%; out when P(10% fall within
+  12 months) exceeds the training base rate.
+- Statistics from month-end wealth: CAGR, real CAGR (CPI-U), volatility,
+  Sharpe and Sortino against T-bills, maximum drawdown, worst 12 months,
+  time in the market, trades and turnover per year.
+- Luck:
+  - each rule's Sharpe ratio minus buy-and-hold's, with a circular block
+    bootstrap (12-month blocks) interval and p-value, BH-adjusted across
+    all 15 variants;
+  - deflated Sharpe ratio (Bailey and Lopez de Prado, 2014) of the best
+    variant. The hurdle is buy-and-hold's Sharpe ratio plus the expected
+    maximum of 15 Sharpe ratios with no edge, given their spread.
+- Breakdowns: by decade, NBER recession and expansion, and the M5
+  inflation-growth regimes (both with hindsight dating).
+- Lump sum against 6, 12 and 24 monthly instalments, and against waiting
+  for a 5-30% fall, from every month-end since January 1934. The dip is
+  measured from the highest close since the start (main) and from the
+  all-time high (check). Money not yet invested earns T-bills. Costs are
+  left out because every dollar is bought once in each approach.
+- Code: `src/marketlens/backtest/`.

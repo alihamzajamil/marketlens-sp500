@@ -327,3 +327,31 @@ years gives p = 0.02; the shifted test gives p = 0.12.
 - **D7 stays at option (a)** for M6: latest-vintage FRED data with
   publication lags. First-release vintages would remove a small bias in the
   models' favour; they need a FRED API key.
+
+### D26. Backtesting conventions
+**Status:** Accepted with M7
+
+- **Next-close execution, daily engine.** A signal from close *t* trades at
+  close *t+1* for every rule, daily or monthly. Opens are unreliable before
+  1962, and a one-day delay is the simplest honest assumption. The notebook
+  shows that trading at the signal's own close (impossible in practice)
+  would change returns by only 0.1-0.2 point a year.
+- **Start at the close of January 1934.** The T-bill series begins then, and
+  a rule out of the market needs a return for its cash. The forecast rules
+  start in January 1975 with the M6 test period and are compared with
+  buy-and-hold over that window only.
+- **Costs of 0, 5, 10 and 25 bps of the value traded, 5 bps as the base.**
+  5 bps is near today's cost of trading an index fund; costs were higher for
+  most of the period, which the report says.
+- **Headline settings fixed in advance** (200-day, 10-month, 12-month
+  momentum, 15% volatility target), with the whole 15-variant grid
+  reported. The deflated Sharpe ratio uses buy-and-hold's Sharpe ratio as
+  the bar, since the question is whether a rule beats holding, not whether
+  it beats zero.
+- **Dips measured from the highest close since the investor started
+  waiting.** Measured from the all-time high, the rule bought at once in
+  every start before 1945, when the total-return index was still below its
+  1929 peak, which says nothing about waiting. That version is kept as a
+  check.
+- **Taxes are discussed, not modelled.** They depend on the investor and
+  the account; the report explains which way they would move the results.

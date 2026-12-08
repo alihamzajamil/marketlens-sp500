@@ -13,6 +13,8 @@ import pytest
 from marketlens.analytics.calendar_effects import families
 from marketlens.analytics.drawdowns import underwater_episodes
 from marketlens.analytics.macro_effects import recession_table
+from marketlens.backtest import strategies
+from marketlens.backtest import studies as st
 from marketlens.config import Paths
 from marketlens.data import ProcessedData
 from marketlens.ingest.snapshot import list_complete_snapshots
@@ -177,3 +179,26 @@ def test_model_features_and_labels_on_known_dates(processed):
     for month in ["1995-06-30", "2017-06-30"]:
         assert drawdown[month] == 0.0
     assert labels.loc["2007-10-31", "worst_12m"] == pytest.approx(-0.44, abs=0.01)
+
+
+def test_backtester_on_the_real_index(processed):
+    data = ProcessedData(
+        daily=processed["market_daily"],
+        monthly=processed["market_monthly"],
+        macro=processed["macro_monthly"],
+        macro_available=processed["macro_monthly_available"],
+        build={},
+    )
+    mkt = st.market(data)
+    targets = st.buy_and_hold_targets(mkt, st.START)
+    wealth = st.backtest(mkt, targets, st.START, cost_bps=0.0).wealth
+    # Invested from the second close: from there wealth tracks the index exactly.
+    index = mkt.tr_index.loc[wealth.index]
+    ratio = wealth.iloc[1:] / index.iloc[1:]
+    assert ratio.max() / ratio.min() - 1 < 1e-9
+
+    # The 200-day rule was in the market at the October 2007 peak and out by
+    # the March 2009 low.
+    rule = st.backtest(mkt, strategies.moving_average_daily(mkt.close, 200), st.START, 5.0)
+    assert rule.weight["2007-10-09"] == 1.0
+    assert rule.weight["2009-03-09"] == 0.0

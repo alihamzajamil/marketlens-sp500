@@ -525,3 +525,43 @@ def volatility_explorer(predictions: pd.DataFrame, forecasts: list[str], title: 
     figure.update_yaxes(type="log", tickformat=".0%", title_text="Annualised volatility (log)")
     figure.update_layout(height=460, hovermode="x unified")
     return _style(figure, title)
+
+
+def strategy_explorer(levels: pd.DataFrame, colors: dict[str, str], title: str) -> go.Figure:
+    """Growth of $1 per strategy, log scale; click legend entries to compare a few."""
+    figure = go.Figure()
+    for name in levels.columns:
+        figure.add_trace(
+            go.Scatter(
+                x=levels.index,
+                y=levels[name],
+                mode="lines",
+                name=name,
+                line={"color": colors[name], "width": 2.0 if name == "buy and hold" else 1.2},
+                hovertemplate="%{x|%b %Y}: $%{y:,.2f}<extra>%{fullData.name}</extra>",
+            )
+        )
+    figure.update_yaxes(type="log", tickprefix="$", title_text="Value of $1 (log scale)")
+    figure.update_layout(height=520, legend={"orientation": "v", "x": 1.01, "y": 1.0})
+    return _style(figure, title)
+
+
+def ratio_explorer(table: pd.DataFrame, title: str, ylabel: str) -> go.Figure:
+    """Challenger / lump-sum wealth by start month, with both values on hover."""
+    figure = go.Figure(
+        go.Scatter(
+            x=table.index,
+            y=table["ratio"],
+            mode="lines",
+            line={"color": TEXT, "width": 1.0},
+            customdata=np.stack([table.iloc[:, 0], table.iloc[:, 1]], axis=1),
+            hovertemplate=(
+                "start %{x|%b %Y}<br>ratio %{y:.3f}<br>lump sum x%{customdata[0]:.2f}"
+                "<br>alternative x%{customdata[1]:.2f}<extra></extra>"
+            ),
+        )
+    )
+    figure.add_hline(y=1.0, line_color=TEXT_MUTED, line_width=1)
+    figure.update_yaxes(title_text=ylabel)
+    figure.update_layout(height=440, showlegend=False)
+    return _style(figure, title)

@@ -5,7 +5,7 @@ drawdowns and recoveries, calendar effects, macroeconomic context, predictive
 modelling and strategy backtests. The aim is evidence that holds up to
 scrutiny, not a dashboard of every available metric.
 
-**Status:** Milestones 0–6 approved. Milestone 7 (strategy backtesting) not started.
+**Status:** Milestones 0–7 approved. Milestone 8 (Streamlit dashboard) not started.
 
 ## Documents
 
@@ -104,6 +104,24 @@ and every forecast, score and refit to `data/results/m6/`. The findings are in
 the robustness checks in `notebooks/06_machine_learning.ipynb`, and the
 models' limits in [`docs/MODEL_LIMITATIONS.md`](docs/MODEL_LIMITATIONS.md).
 The forecasts are research output, not trading signals.
+
+## Backtesting (M7)
+
+```bash
+uv run python scripts/run_m7_analysis.py    # needs the M6 results; under a minute
+```
+
+This backtests moving-average, momentum and volatility-targeting rules (and
+two rules built on the M6 forecasts) against buy-and-hold from 1934, at four
+trading-cost levels, and compares investing a lump sum at once with
+instalments and with waiting for a dip, from every start month. It writes
+`reports/findings/m7_tables.md`, figures in `reports/figures/m7_*.png` and
+`reports/figures/interactive/`, and every table to `data/results/m7/`. The
+findings are in
+[`reports/findings/M7_backtesting.md`](reports/findings/M7_backtesting.md),
+the robustness checks (sub-periods, execution timing, look-back windows,
+suspect closes, start decades) in `notebooks/07_backtesting.ipynb`. Results
+are before taxes and are historical simulations, not recommendations.
 
 ## Disclaimer
 
